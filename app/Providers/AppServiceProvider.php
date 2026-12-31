@@ -24,6 +24,7 @@ use App\Policies\ProposalPolicy;
 use App\Policies\SupervisedChatMessagePolicy;
 use App\Policies\UserReportPolicy;
 use App\Policies\WaliVerificationPolicy;
+use App\Services\Identity\AndroidSmsGatewaySender;
 use App\Services\Identity\FaydaNationalIdProvider;
 use App\Services\Identity\LogSmsSender;
 use App\Services\Security\PlatformDeviceAttestationVerifier;
@@ -35,7 +36,12 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(NationalIdProviderInterface::class, FaydaNationalIdProvider::class);
-        $this->app->bind(SmsSenderInterface::class, LogSmsSender::class);
+        $this->app->bind(SmsSenderInterface::class, static function (): SmsSenderInterface {
+            return match (config('identity.sms.driver', 'log')) {
+                'android_gateway' => new AndroidSmsGatewaySender,
+                default => new LogSmsSender,
+            };
+        });
         $this->app->bind(DeviceAttestationVerifierInterface::class, PlatformDeviceAttestationVerifier::class);
     }
 
