@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\ChatModerationController;
 use App\Http\Controllers\Api\IdentityModerationController;
 use App\Http\Controllers\Api\IdentityVerificationController;
+use App\Http\Controllers\Api\ModerationController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProposalController;
 use App\Http\Controllers\Api\ProposalPhotoController;
@@ -11,10 +12,11 @@ use App\Http\Controllers\Api\SeekerBrowseController;
 use App\Http\Controllers\Api\SupervisedChatController;
 use App\Http\Controllers\Api\WaliController;
 use App\Http\Controllers\Api\WaliModerationController;
+use App\Http\Middleware\EnsureUserNotSuspendedOrBanned;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function (): void {
+Route::middleware(['auth:sanctum', EnsureUserNotSuspendedOrBanned::class])->group(function (): void {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
@@ -70,7 +72,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/{message}/approve', [ChatModerationController::class, 'approve']);
             Route::post('/{message}/reject', [ChatModerationController::class, 'reject']);
         });
+
+        Route::post('/users/{user}/suspend', [ModerationController::class, 'suspendUser']);
+        Route::post('/users/{user}/ban', [ModerationController::class, 'banUser']);
+        Route::get('/photos/{photo}', [ModerationController::class, 'viewPhotoAsStaff']);
     });
+
+    // User safety reports
+    Route::post('/reports', [ModerationController::class, 'fileReport']);
 
     // Seeker profile & private photo management
     Route::put('/profile', [ProfileController::class, 'updateProfile']);

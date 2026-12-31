@@ -8,16 +8,20 @@ use App\Models\AuditLog;
 use App\Models\ComplianceFlag;
 use App\Models\IdentityVerification;
 use App\Models\ImamWaliRequest;
+use App\Models\PermanentBan;
 use App\Models\Proposal;
 use App\Models\SupervisedChatMessage;
 use App\Models\User;
+use App\Models\UserReport;
 use App\Models\WaliVerification;
 use App\Policies\AuditLogPolicy;
 use App\Policies\ComplianceFlagPolicy;
 use App\Policies\IdentityVerificationPolicy;
 use App\Policies\ImamWaliRequestPolicy;
+use App\Policies\PermanentBanPolicy;
 use App\Policies\ProposalPolicy;
 use App\Policies\SupervisedChatMessagePolicy;
+use App\Policies\UserReportPolicy;
 use App\Policies\WaliVerificationPolicy;
 use App\Services\Identity\FaydaNationalIdProvider;
 use App\Services\Identity\LogSmsSender;
@@ -41,6 +45,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ImamWaliRequest::class, ImamWaliRequestPolicy::class);
         Gate::policy(ComplianceFlag::class, ComplianceFlagPolicy::class);
         Gate::policy(SupervisedChatMessage::class, SupervisedChatMessagePolicy::class);
+        Gate::policy(UserReport::class, UserReportPolicy::class);
+        Gate::policy(PermanentBan::class, PermanentBanPolicy::class);
 
         // Deny-by-default gate: only identity-verified seekers can browse matchmaking profiles.
         Gate::define('browse-seekers', static function (User $user): bool {

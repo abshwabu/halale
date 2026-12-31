@@ -9,6 +9,7 @@ use App\Exceptions\IdentityVerificationException;
 use App\Models\IdentityVerification;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Moderation\ModerationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,21 @@ class IdentityVerificationService
         }
 
         $hash = IdentityVerification::hashNationalId($result->provider, $nationalIdNumber);
+
+        if (ModerationService::isNationalIdBanned($hash)) {
+            $this->auditLogger->record(
+                action: 'identity.banned_national_id_blocked',
+                auditable: $verification,
+                actor: $user,
+                metadata: ['provider' => $result->provider],
+            );
+
+            throw new IdentityVerificationException(
+                'This national ID has been permanently banned from the platform.',
+                'national_id_permanently_banned',
+                403,
+            );
+        }
 
         try {
             return DB::transaction(function () use ($verification, $user, $nationalIdNumber, $result, $age, $hash): IdentityVerification {

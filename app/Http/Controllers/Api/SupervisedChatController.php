@@ -11,6 +11,7 @@ use App\Models\Proposal;
 use App\Models\SupervisedChat;
 use App\Models\SupervisedChatMessage;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\Chat\SupervisedChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class SupervisedChatController extends Controller
 {
     public function __construct(
         private readonly SupervisedChatService $chatService,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
     public function show(Request $request, Proposal $proposal): SupervisedChatResource
@@ -59,6 +61,15 @@ class SupervisedChatController extends Controller
 
         if (! $chat->isParticipant($user) && ! $user->isModerator() && ! $user->isAdmin()) {
             abort(403, 'You are not a participant in this supervised chat.');
+        }
+
+        if ($user->isModerator() || $user->isAdmin()) {
+            $this->auditLogger->record(
+                action: 'moderation.viewed_chat',
+                auditable: $chat,
+                actor: $user,
+                metadata: ['proposal_id' => $proposal->id],
+            );
         }
 
         $messages = SupervisedChatMessage::query()

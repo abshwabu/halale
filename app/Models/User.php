@@ -7,6 +7,10 @@ use App\Enums\IdentityVerificationStatus;
 use App\Enums\UserRole;
 use App\Enums\WaliLinkStatus;
 use Database\Factories\UserFactory;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,10 +20,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use SensitiveParameter;
 
 #[Fillable(['name', 'email', 'password', 'role', 'wali_id', 'gender', 'device_fingerprint', 'is_approved_imam'])]
-#[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable
+#[Hidden(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'])]
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
@@ -37,11 +42,70 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'identity_verified_at' => 'datetime',
+            'suspended_until' => 'datetime',
+            'banned_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
             'gender' => Gender::class,
             'is_approved_imam' => 'boolean',
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
         ];
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        if (! $this->isModerator() && ! $this->isAdmin()) {
+            return false;
+        }
+
+        return ! $this->isBanned() && ! $this->isSuspended();
+    }
+
+    public function getAppAuthenticationSecret(): ?string
+    {
+        return $this->app_authentication_secret;
+    }
+
+    public function saveAppAuthenticationSecret(#[SensitiveParameter] ?string $secret): void
+    {
+        $this->forceFill(['app_authentication_secret' => $secret])->save();
+    }
+
+    public function getAppAuthenticationHolderName(): string
+    {
+        return $this->email;
+    }
+
+    /**
+     * @return ?array<string>
+     */
+    public function getAppAuthenticationRecoveryCodes(): ?array
+    {
+        return $this->app_authentication_recovery_codes;
+    }
+
+    /**
+     * @param  ?array<string>  $codes
+     */
+    public function saveAppAuthenticationRecoveryCodes(#[SensitiveParameter] ?array $codes): void
+    {
+        $this->forceFill(['app_authentication_recovery_codes' => $codes])->save();
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->app_authentication_secret !== null && $this->app_authentication_secret !== '';
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended_until !== null && $this->suspended_until->isFuture();
+    }
+
+    public function isBanned(): bool
+    {
+        return $this->banned_at !== null;
     }
 
     public function hasRole(UserRole $role): bool
@@ -117,8 +181,6 @@ class User extends Authenticatable
     }
 
     /**
-     * The guardian (wali) assigned to this seeker.
-     *
      * @return BelongsTo<self, $this>
      */
     public function wali(): BelongsTo
@@ -127,8 +189,6 @@ class User extends Authenticatable
     }
 
     /**
-     * Seekers under this wali's guardianship.
-     *
      * @return HasMany<self, $this>
      */
     public function wards(): HasMany

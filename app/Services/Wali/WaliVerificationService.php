@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WaliLink;
 use App\Models\WaliVerification;
 use App\Services\AuditLogger;
+use App\Services\Moderation\ModerationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -169,6 +170,14 @@ class WaliVerificationService
 
         $hash = IdentityVerification::hashNationalId($result->provider, $nationalIdNumber);
 
+        if (ModerationService::isNationalIdBanned($hash)) {
+            throw new IdentityVerificationException(
+                'This national ID has been permanently banned from the platform.',
+                'national_id_permanently_banned',
+                403,
+            );
+        }
+
         // Ensure the wali is not reusing any linked ward's national ID.
         $wardIds = $this->activeWardIdsFor($wali);
         if ($wardIds !== []) {
@@ -240,6 +249,14 @@ class WaliVerificationService
         $this->ensureEditable($verification);
 
         $normalizedDevice = trim($deviceFingerprint);
+
+        if (ModerationService::isDeviceBanned($normalizedDevice)) {
+            throw new IdentityVerificationException(
+                'This device has been permanently banned from the platform.',
+                'device_permanently_banned',
+                403,
+            );
+        }
 
         // Enforce device separation against every linked ward.
         foreach ($this->activeWardsFor($wali) as $ward) {
