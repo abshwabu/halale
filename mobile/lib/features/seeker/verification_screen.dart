@@ -34,15 +34,81 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
   int _existingMarriagesCount = 0;
   String _waliRelationship = 'father';
   String? _statusMessage;
+  bool _isError = false;
+  String? _busyAction;
+  late bool _phoneVerified;
+  bool _otpSent = false;
 
-  Future<void> _run(Future<void> Function() action, String successMessage) async {
+  @override
+  void initState() {
+    super.initState();
+    _phoneVerified = widget.capabilities.phoneVerified;
+  }
+
+  Future<void> _run(
+    String actionKey,
+    Future<void> Function() action,
+    String successMessage, {
+    bool refreshCapabilities = false,
+    VoidCallback? onSuccess,
+  }) async {
+    if (_busyAction != null) return;
+    setState(() {
+      _busyAction = actionKey;
+      _isError = false;
+    });
+
     try {
       await action();
-      setState(() => _statusMessage = successMessage);
-      widget.onUpdated();
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = successMessage;
+        _isError = false;
+        onSuccess?.call();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(successMessage),
+          backgroundColor: Colors.teal,
+        ),
+      );
+      if (refreshCapabilities) {
+        widget.onUpdated();
+      }
     } on ApiException catch (e) {
-      setState(() => _statusMessage = 'Error (${e.statusCode}): ${e.message}');
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = 'Error (${e.statusCode}): ${e.message}';
+        _isError = true;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = 'Request failed: $e';
+        _isError = true;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _busyAction = null);
+      }
     }
+  }
+
+  Widget _actionButton({
+    required String actionKey,
+    required String label,
+    required VoidCallback onPressed,
+    bool filled = false,
+  }) {
+    final isBusy = _busyAction == actionKey;
+    final child = isBusy
+        ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : Text(label);
+
+    if (filled) {
+      return FilledButton(onPressed: _busyAction == null ? onPressed : null, child: child);
+    }
+    return ElevatedButton(onPressed: _busyAction == null ? onPressed : null, child: child);
   }
 
   @override
@@ -56,29 +122,84 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
         children: [
           if (_statusMessage != null)
             Card(
-              color: Colors.teal.shade50,
+              color: _isError ? Colors.red.shade50 : Colors.teal.shade50,
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(_statusMessage!),
+                child: Row(
+                  children: [
+                    Icon(
+                      _isError ? Icons.error_outline : Icons.check_circle_outline,
+                      color: _isError ? Colors.red : Colors.teal,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_statusMessage!)),
+                  ],
+                ),
               ),
             ),
-          const Text('1. Phone OTP Verification', style: TextStyle(fontWeight: FontWeight.bold)),
-          TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone (E.164 e.g. +251911223344)')),
-          ElevatedButton(
-            onPressed: () => _run(() => widget.apiClient.requestPhoneOtp(_phoneCtrl.text), 'OTP sent.'),
-            child: const Text('Request OTP'),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('1. Phone OTP Verification', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+              if (_phoneVerified)
+                Chip(
+                  avatar: const Icon(Icons.verified, color: Colors.teal, size: 18),
+                  label: const Text('Verified'),
+                  backgroundColor: Colors.teal.shade50,
+                ),
+            ],
           ),
-          TextField(controller: _otpCtrl, decoration: const InputDecoration(labelText: '6-digit OTP Code')),
-          ElevatedButton(
-            onPressed: () => _run(() => widget.apiClient.verifyPhoneOtp(_phoneCtrl.text, _otpCtrl.text), 'Phone verified.'),
-            child: const Text('Verify OTP'),
+          TextField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Phone (E.164 e.g. +251911223344)'),
+          ),
+          const SizedBox(height: 8),
+          _actionButton(
+            actionKey: 'request_otp',
+            label: _otpSent ? 'Resend OTP' : 'Request OTP',
+            onPressed: () => _run(
+              'request_otp',
+              () => widget.apiClient.requestPhoneOtp(_phoneCtrl.text.trim()),
+              'OTP SMS sent. Enter the 6-digit code below.',
+              onSuccess: () => _otpSent = true,
+            ),
+          ),
+          TextField(
+            controller: _otpCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: '6-digit OTP Code'),
+          ),
+          const SizedBox(height: 8),
+          _actionButton(
+            actionKey: 'verify_otp',
+            label: 'Verify OTP',
+            filled: true,
+            onPressed: () => _run(
+              'verify_otp',
+              () => widget.apiClient.verifyPhoneOtp(_phoneCtrl.text.trim(), _otpCtrl.text.trim()),
+              'Phone number verified!',
+              refreshCapabilities: true,
+              onSuccess: () {
+                _phoneVerified = true;
+                _otpCtrl.clear();
+              },
+            ),
           ),
           const Divider(height: 32),
           const Text('2. Fayda National ID (18+ Enforced Server-Side)', style: TextStyle(fontWeight: FontWeight.bold)),
           TextField(controller: _faydaIdCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN/FAN')),
-          ElevatedButton(
-            onPressed: () => _run(() => widget.apiClient.verifySeekerNationalId(_faydaIdCtrl.text), 'National ID verified.'),
-            child: const Text('Verify National ID'),
+          const SizedBox(height: 8),
+          _actionButton(
+            actionKey: 'national_id',
+            label: 'Verify National ID',
+            onPressed: () => _run(
+              'national_id',
+              () => widget.apiClient.verifySeekerNationalId(_faydaIdCtrl.text.trim()),
+              'National ID verified.',
+              refreshCapabilities: true,
+            ),
           ),
           const Divider(height: 32),
           const Text('3. Marital Status (Including Existing Marriages)', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -95,8 +216,11 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
               _existingMarriagesCount = _maritalStatus == 'married' ? 1 : 0;
             }),
           ),
-          ElevatedButton(
+          _actionButton(
+            actionKey: 'marital_status',
+            label: 'Save Marital Status',
             onPressed: () => _run(
+              'marital_status',
               () => widget.apiClient.updateMaritalStatus(
                 maritalStatus: _maritalStatus,
                 existingMarriagesCount: _existingMarriagesCount,
@@ -108,12 +232,18 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
               ),
               'Marital status saved.',
             ),
-            child: const Text('Save Marital Status'),
           ),
           const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () => _run(() => widget.apiClient.submitIdentityForReview(), 'Submitted for manual moderator review.'),
-            child: const Text('Submit for Moderator Approval'),
+          _actionButton(
+            actionKey: 'submit_review',
+            label: 'Submit for Moderator Approval',
+            filled: true,
+            onPressed: () => _run(
+              'submit_review',
+              () => widget.apiClient.submitIdentityForReview(),
+              'Submitted for manual moderator review.',
+              refreshCapabilities: true,
+            ),
           ),
           if (perms.canLinkWali) ...[
             const Divider(height: 32),
@@ -131,28 +261,34 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
               ],
               onChanged: (v) => setState(() => _waliRelationship = v ?? 'father'),
             ),
-            ElevatedButton(
+            _actionButton(
+              actionKey: 'link_wali',
+              label: 'Link Wali',
               onPressed: () => _run(
+                'link_wali',
                 () => widget.apiClient.linkWali(
-                  waliId: int.parse(_waliIdCtrl.text),
+                  waliId: int.parse(_waliIdCtrl.text.trim()),
                   relationship: _waliRelationship,
-                  familyGroupCode: _familyCodeCtrl.text,
+                  familyGroupCode: _familyCodeCtrl.text.trim(),
                 ),
                 'Wali link requested.',
+                refreshCapabilities: true,
               ),
-              child: const Text('Link Wali'),
             ),
           ],
           if (perms.canRequestImam) ...[
             const Divider(height: 32),
             const Text('No Eligible Family Wali? Request Approved Imam', style: TextStyle(fontWeight: FontWeight.bold)),
             TextField(controller: _imamReasonCtrl, decoration: const InputDecoration(labelText: 'Reason for Imam Request')),
-            ElevatedButton(
+            _actionButton(
+              actionKey: 'request_imam',
+              label: 'Request Approved Imam',
               onPressed: () => _run(
-                () => widget.apiClient.requestApprovedImam(_imamReasonCtrl.text),
+                'request_imam',
+                () => widget.apiClient.requestApprovedImam(_imamReasonCtrl.text.trim()),
                 'Imam request submitted for moderator review.',
+                refreshCapabilities: true,
               ),
-              child: const Text('Request Approved Imam'),
             ),
           ],
         ],

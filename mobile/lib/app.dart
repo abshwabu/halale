@@ -83,6 +83,20 @@ class _NikahAppState extends State<NikahApp> {
     }
   }
 
+  Future<void> _refreshCapabilitiesSilently() async {
+    final client = _apiClient;
+    if (client == null) return;
+    try {
+      final capabilities = await client.fetchCapabilities();
+      if (!mounted) return;
+      setState(() {
+        _capabilities = capabilities;
+      });
+    } catch (_) {
+      // Keep existing UI state intact if background refresh fails.
+    }
+  }
+
   Future<void> _logout() async {
     try {
       await _apiClient?.logout();
@@ -156,7 +170,7 @@ class _NikahAppState extends State<NikahApp> {
         screen: WaliVerificationScreen(
           apiClient: client,
           securityService: widget.securityService,
-          onUpdated: () => _attachClientAndBootstrap(_token),
+          onUpdated: _refreshCapabilitiesSilently,
         ),
       ));
     } else {
@@ -167,7 +181,7 @@ class _NikahAppState extends State<NikahApp> {
           apiClient: client,
           securityService: widget.securityService,
           capabilities: caps,
-          onUpdated: () => _attachClientAndBootstrap(_token),
+          onUpdated: _refreshCapabilitiesSilently,
         ),
       ));
     }
