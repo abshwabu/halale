@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Providers;
+
+use App\Contracts\NationalIdProviderInterface;
+use App\Contracts\SmsSenderInterface;
+use App\Models\AuditLog;
+use App\Models\ComplianceFlag;
+use App\Models\IdentityVerification;
+use App\Models\ImamWaliRequest;
+use App\Models\Proposal;
+use App\Models\SupervisedChatMessage;
+use App\Models\User;
+use App\Models\WaliVerification;
+use App\Policies\AuditLogPolicy;
+use App\Policies\ComplianceFlagPolicy;
+use App\Policies\IdentityVerificationPolicy;
+use App\Policies\ImamWaliRequestPolicy;
+use App\Policies\ProposalPolicy;
+use App\Policies\SupervisedChatMessagePolicy;
+use App\Policies\WaliVerificationPolicy;
+use App\Services\Identity\FaydaNationalIdProvider;
+use App\Services\Identity\LogSmsSender;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(NationalIdProviderInterface::class, FaydaNationalIdProvider::class);
+        $this->app->bind(SmsSenderInterface::class, LogSmsSender::class);
+    }
+
+    public function boot(): void
+    {
+        Gate::policy(Proposal::class, ProposalPolicy::class);
+        Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(IdentityVerification::class, IdentityVerificationPolicy::class);
+        Gate::policy(WaliVerification::class, WaliVerificationPolicy::class);
+        Gate::policy(ImamWaliRequest::class, ImamWaliRequestPolicy::class);
+        Gate::policy(ComplianceFlag::class, ComplianceFlagPolicy::class);
+        Gate::policy(SupervisedChatMessage::class, SupervisedChatMessagePolicy::class);
+
+        // Deny-by-default gate: only identity-verified seekers can browse matchmaking profiles.
+        Gate::define('browse-seekers', static function (User $user): bool {
+            return $user->isSeeker() && $user->isIdentityVerified();
+        });
+    }
+}
