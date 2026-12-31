@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\ChatModerationController;
 use App\Http\Controllers\Api\IdentityModerationController;
 use App\Http\Controllers\Api\IdentityVerificationController;
+use App\Http\Controllers\Api\MobileSecurityController;
 use App\Http\Controllers\Api\ModerationController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProposalController;
@@ -19,6 +20,14 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', EnsureUserNotSuspendedOrBanned::class])->group(function (): void {
     Route::get('/user', function (Request $request) {
         return $request->user();
+    });
+
+    // Authoritative server-side permissions & mobile device security (Play Integrity / App Attest / iOS capture)
+    Route::get('/me/capabilities', [MobileSecurityController::class, 'capabilities']);
+    Route::prefix('security')->group(function (): void {
+        Route::post('/attestation/challenge', [MobileSecurityController::class, 'issueAttestationChallenge']);
+        Route::post('/attestation/verify', [MobileSecurityController::class, 'verifyAttestation']);
+        Route::post('/screen-capture-event', [MobileSecurityController::class, 'reportScreenCaptureEvent']);
     });
 
     // Self-service identity verification onboarding

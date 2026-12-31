@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\DeviceAttestationVerifierInterface;
 use App\Contracts\NationalIdProviderInterface;
 use App\Contracts\SmsSenderInterface;
 use App\Models\AuditLog;
@@ -25,6 +26,7 @@ use App\Policies\UserReportPolicy;
 use App\Policies\WaliVerificationPolicy;
 use App\Services\Identity\FaydaNationalIdProvider;
 use App\Services\Identity\LogSmsSender;
+use App\Services\Security\PlatformDeviceAttestationVerifier;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(NationalIdProviderInterface::class, FaydaNationalIdProvider::class);
         $this->app->bind(SmsSenderInterface::class, LogSmsSender::class);
+        $this->app->bind(DeviceAttestationVerifierInterface::class, PlatformDeviceAttestationVerifier::class);
     }
 
     public function boot(): void
