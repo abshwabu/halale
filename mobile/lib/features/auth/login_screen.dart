@@ -112,7 +112,11 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               OutlinedButton(
                 onPressed: () => setState(() => _emailCtrl.text = 'newseeker@nikah.test'),
-                child: const Text('Unverified Seeker'),
+                child: const Text('Female (Imam Wali)'),
+              ),
+              OutlinedButton(
+                onPressed: () => setState(() => _emailCtrl.text = 'imam.yusuf@nikah.test'),
+                child: const Text('Approved Imam'),
               ),
             ],
           ),

@@ -219,15 +219,60 @@ class DatabaseSeeder extends Seeder
             'bio' => 'Ready for serious marriage with full wali and family involvement.',
         ]);
 
-        // 6. Unverified Seeker (for testing onboarding flow)
-        User::query()->create([
-            'name' => 'Maryam Unverified',
+        // 6. Second Verified Female Seeker (assigned to Approved Imam path — ready to test!)
+        $maryam = User::query()->create([
+            'name' => 'Maryam Yusuf',
             'email' => 'newseeker@nikah.test',
             'email_verified_at' => now(),
+            'phone' => '+251911200002',
+            'phone_verified_at' => now(),
+            'identity_verified_at' => now(),
             'password' => $password,
             'role' => UserRole::Seeker,
             'gender' => Gender::Female,
-            'device_fingerprint' => 'seed-unverified-device-001',
+            'wali_id' => $imam->id,
+            'device_fingerprint' => 'seed-maryam-device-001',
+        ]);
+
+        $maryamVerification = IdentityVerification::query()->create([
+            'user_id' => $maryam->id,
+            'national_id_provider' => 'fayda',
+            'national_id_hash' => IdentityVerification::hashNationalId('fayda', 'FIN-FEMALE-0002'),
+            'national_id_number_encrypted' => 'FIN-FEMALE-0002',
+            'verified_full_name_encrypted' => 'Maryam Yusuf',
+            'verified_date_of_birth_encrypted' => '1998-09-22',
+            'verified_age_years' => 28,
+            'national_id_verified_at' => now(),
+            'liveness_selfie_path' => 'identity-selfies/seed-maryam.jpg',
+            'liveness_selfie_hash' => hash('sha256', 'seed-maryam'),
+            'liveness_passed' => true,
+            'liveness_submitted_at' => now(),
+            'marital_status' => MaritalStatus::NeverMarried,
+            'existing_marriages_count' => 0,
+            'submitted_at' => now(),
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+        $maryamVerification->forceFill(['status' => IdentityVerificationStatus::Approved])->save();
+
+        WaliLink::query()->create([
+            'ward_id' => $maryam->id,
+            'wali_id' => $imam->id,
+            'relationship' => WaliRelationship::ApprovedImam,
+            'status' => WaliLinkStatus::Approved,
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+
+        SeekerProfile::query()->create([
+            'user_id' => $maryam->id,
+            'city' => 'Adama',
+            'country' => 'Ethiopia',
+            'education' => 'BA Islamic Studies',
+            'occupation' => 'Teacher',
+            'religiosity_summary' => 'Practicing Muslimah seeking a sincere nikah under approved imam supervision.',
+            'marriage_timeline' => 'within_1_year',
+            'bio' => 'Looking for a kind, practicing spouse committed to building a Muslim home.',
         ]);
     }
 }
