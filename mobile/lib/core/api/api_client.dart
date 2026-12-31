@@ -39,6 +39,48 @@ class NikahApiClient {
         'X-Device-Fingerprint': deviceFingerprint,
       };
 
+  static Future<String> login({
+    required String baseUrl,
+    required String email,
+    required String password,
+    required String deviceFingerprint,
+    http.Client? httpClient,
+  }) async {
+    final client = httpClient ?? http.Client();
+    final response = await client.post(
+      Uri.parse('$baseUrl/api/auth/login'),
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'X-Device-Fingerprint': deviceFingerprint,
+      },
+      body: jsonEncode({
+        'email': email,
+        'password': password,
+        'device_name': 'flutter-mobile',
+        'device_fingerprint': deviceFingerprint,
+      }),
+    );
+
+    final decoded = response.body.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(response.body) as Map)
+        : <String, dynamic>{};
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return ((decoded['data'] as Map)['token']).toString();
+    }
+
+    throw ApiException(
+      statusCode: response.statusCode,
+      message: (decoded['message'] ?? 'Login failed').toString(),
+      errorCode: decoded['error']?.toString(),
+    );
+  }
+
+  Future<void> logout() async {
+    await _post('/api/auth/logout', const {});
+  }
+
   Future<UserCapabilities> fetchCapabilities() async {
     final json = await _get('/api/me/capabilities');
     return UserCapabilities.fromJson(Map<String, dynamic>.from(json['data'] as Map));

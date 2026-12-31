@@ -26,10 +26,10 @@ class ScreenPrivacyGuard extends StatelessWidget {
           children: [
             child,
             Positioned.fill(
-              child: ColoredBox(
+              child: Material(
                 color: Colors.black,
                 child: Center(
-                  child: Padding(
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

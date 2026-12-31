@@ -2,24 +2,232 @@
 
 namespace Database\Seeders;
 
+use App\Enums\Gender;
+use App\Enums\IdentityVerificationStatus;
+use App\Enums\MaritalStatus;
+use App\Enums\UserRole;
+use App\Enums\WaliLinkStatus;
+use App\Enums\WaliRelationship;
+use App\Models\IdentityVerification;
+use App\Models\SeekerProfile;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\WaliLink;
+use App\Models\WaliVerification;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $password = Hash::make('password');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // 1. Admin & Moderator (with TOTP 2FA secrets for Filament /admin)
+        $admin = User::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'admin@nikah.test',
+            'email_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Admin,
+            'device_fingerprint' => 'seed-admin-device',
+        ]);
+        $admin->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXQ');
+
+        $moderator = User::query()->create([
+            'name' => 'Senior Moderator',
+            'email' => 'moderator@nikah.test',
+            'email_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Moderator,
+            'device_fingerprint' => 'seed-mod-device',
+        ]);
+        $moderator->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
+
+        // 2. Verified Family Wali (Father)
+        $wali = User::query()->create([
+            'name' => 'Ibrahim Hassan (Wali)',
+            'email' => 'ibrahim.wali@nikah.test',
+            'email_verified_at' => now(),
+            'phone' => '+251911100001',
+            'phone_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Wali,
+            'gender' => Gender::Male,
+            'device_fingerprint' => 'seed-wali-device-001',
+        ]);
+
+        $waliVerification = WaliVerification::query()->create([
+            'user_id' => $wali->id,
+            'national_id_provider' => 'fayda',
+            'national_id_hash' => IdentityVerification::hashNationalId('fayda', 'FIN-WALI-0001'),
+            'national_id_number_encrypted' => 'FIN-WALI-0001',
+            'verified_full_name_encrypted' => 'Ibrahim Hassan',
+            'verified_date_of_birth_encrypted' => '1970-03-10',
+            'verified_age_years' => 56,
+            'national_id_verified_at' => now(),
+            'device_fingerprint' => 'seed-wali-device-001',
+            'device_verified_at' => now(),
+            'video_call_recording_path' => 'wali-video-calls/seed-wali.mp4',
+            'video_call_recording_hash' => hash('sha256', 'seed-wali-call'),
+            'video_call_consent_given' => true,
+            'video_call_consent_recorded_at' => now(),
+            'video_call_recorded_at' => now(),
+            'video_call_moderator_id' => $moderator->id,
+            'submitted_at' => now(),
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+        $waliVerification->forceFill(['status' => IdentityVerificationStatus::Approved])->save();
+
+        // 3. Vetted Approved Imam (for women without an eligible family wali)
+        $imam = User::query()->create([
+            'name' => 'Sheikh Yusuf Ahmed (Approved Imam)',
+            'email' => 'imam.yusuf@nikah.test',
+            'email_verified_at' => now(),
+            'phone' => '+251911100002',
+            'phone_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Wali,
+            'gender' => Gender::Male,
+            'is_approved_imam' => true,
+            'device_fingerprint' => 'seed-imam-device-001',
+        ]);
+
+        $imamVerification = WaliVerification::query()->create([
+            'user_id' => $imam->id,
+            'national_id_provider' => 'fayda',
+            'national_id_hash' => IdentityVerification::hashNationalId('fayda', 'FIN-IMAM-0001'),
+            'national_id_number_encrypted' => 'FIN-IMAM-0001',
+            'verified_full_name_encrypted' => 'Yusuf Ahmed',
+            'verified_date_of_birth_encrypted' => '1978-08-20',
+            'verified_age_years' => 48,
+            'national_id_verified_at' => now(),
+            'device_fingerprint' => 'seed-imam-device-001',
+            'device_verified_at' => now(),
+            'video_call_recording_path' => 'wali-video-calls/seed-imam.mp4',
+            'video_call_recording_hash' => hash('sha256', 'seed-imam-call'),
+            'video_call_consent_given' => true,
+            'video_call_consent_recorded_at' => now(),
+            'video_call_recorded_at' => now(),
+            'video_call_moderator_id' => $moderator->id,
+            'submitted_at' => now(),
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+        $imamVerification->forceFill(['status' => IdentityVerificationStatus::Approved])->save();
+
+        // 4. Verified Female Seeker (linked to Verified Wali)
+        $female = User::query()->create([
+            'name' => 'Amina Ibrahim',
+            'email' => 'amina@nikah.test',
+            'email_verified_at' => now(),
+            'phone' => '+251911200001',
+            'phone_verified_at' => now(),
+            'identity_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Seeker,
+            'gender' => Gender::Female,
+            'wali_id' => $wali->id,
+            'device_fingerprint' => 'seed-female-device-001',
+        ]);
+
+        $femaleVerification = IdentityVerification::query()->create([
+            'user_id' => $female->id,
+            'national_id_provider' => 'fayda',
+            'national_id_hash' => IdentityVerification::hashNationalId('fayda', 'FIN-FEMALE-0001'),
+            'national_id_number_encrypted' => 'FIN-FEMALE-0001',
+            'verified_full_name_encrypted' => 'Amina Ibrahim Hassan',
+            'verified_date_of_birth_encrypted' => '1999-05-14',
+            'verified_age_years' => 27,
+            'national_id_verified_at' => now(),
+            'liveness_selfie_path' => 'identity-selfies/seed-amina.jpg',
+            'liveness_selfie_hash' => hash('sha256', 'seed-amina'),
+            'liveness_passed' => true,
+            'liveness_submitted_at' => now(),
+            'marital_status' => MaritalStatus::NeverMarried,
+            'existing_marriages_count' => 0,
+            'submitted_at' => now(),
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+        $femaleVerification->forceFill(['status' => IdentityVerificationStatus::Approved])->save();
+
+        WaliLink::query()->create([
+            'ward_id' => $female->id,
+            'wali_id' => $wali->id,
+            'relationship' => WaliRelationship::Father,
+            'family_group_code' => 'FAM-IBRAHIM',
+            'status' => WaliLinkStatus::Approved,
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+
+        SeekerProfile::query()->create([
+            'user_id' => $female->id,
+            'city' => 'Addis Ababa',
+            'country' => 'Ethiopia',
+            'education' => 'MSc Computer Science',
+            'occupation' => 'Software Engineer',
+            'religiosity_summary' => 'Practicing Muslimah, observes five daily prayers and hijab.',
+            'marriage_timeline' => 'within_6_months',
+            'bio' => 'Seeking a practicing, family-oriented spouse for a Sharia-compliant nikah.',
+        ]);
+
+        // 5. Verified Male Seeker
+        $male = User::query()->create([
+            'name' => 'Bilal Mohammed',
+            'email' => 'bilal@nikah.test',
+            'email_verified_at' => now(),
+            'phone' => '+251911300001',
+            'phone_verified_at' => now(),
+            'identity_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Seeker,
+            'gender' => Gender::Male,
+            'device_fingerprint' => 'seed-male-device-001',
+        ]);
+
+        $maleVerification = IdentityVerification::query()->create([
+            'user_id' => $male->id,
+            'national_id_provider' => 'fayda',
+            'national_id_hash' => IdentityVerification::hashNationalId('fayda', 'FIN-MALE-0001'),
+            'national_id_number_encrypted' => 'FIN-MALE-0001',
+            'verified_full_name_encrypted' => 'Bilal Mohammed Ali',
+            'verified_date_of_birth_encrypted' => '1996-02-18',
+            'verified_age_years' => 30,
+            'national_id_verified_at' => now(),
+            'liveness_selfie_path' => 'identity-selfies/seed-bilal.jpg',
+            'liveness_selfie_hash' => hash('sha256', 'seed-bilal'),
+            'liveness_passed' => true,
+            'liveness_submitted_at' => now(),
+            'marital_status' => MaritalStatus::NeverMarried,
+            'existing_marriages_count' => 0,
+            'submitted_at' => now(),
+            'reviewed_by_id' => $moderator->id,
+            'reviewed_at' => now(),
+        ]);
+        $maleVerification->forceFill(['status' => IdentityVerificationStatus::Approved])->save();
+
+        SeekerProfile::query()->create([
+            'user_id' => $male->id,
+            'city' => 'Addis Ababa',
+            'country' => 'Ethiopia',
+            'education' => 'BSc Civil Engineering',
+            'occupation' => 'Structural Engineer',
+            'religiosity_summary' => 'Practicing Muslim committed to sunnah and family values.',
+            'marriage_timeline' => 'within_6_months',
+            'bio' => 'Ready for serious marriage with full wali and family involvement.',
+        ]);
+
+        // 6. Unverified Seeker (for testing onboarding flow)
+        User::query()->create([
+            'name' => 'Maryam Unverified',
+            'email' => 'newseeker@nikah.test',
+            'email_verified_at' => now(),
+            'password' => $password,
+            'role' => UserRole::Seeker,
+            'gender' => Gender::Female,
+            'device_fingerprint' => 'seed-unverified-device-001',
         ]);
     }
 }

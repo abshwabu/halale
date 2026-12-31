@@ -66,51 +66,59 @@ class DeviceSecurityService {
     required NikahApiClient apiClient,
     required String deviceFingerprint,
   }) async {
-    final challenge = await apiClient.requestAttestationChallenge();
-    final nonce = challenge['nonce'] as String;
+    try {
+      final challenge = await apiClient.requestAttestationChallenge();
+      final nonce = challenge['nonce'] as String;
 
-    if (!kIsWeb && Platform.isAndroid) {
-      final token = await _methodChannel.invokeMethod<String>(
-        'requestPlayIntegrityToken',
-        {
-          'nonce': nonce,
-          'cloudProjectNumber': challenge['android_cloud_project_number']?.toString(),
-        },
-      );
+      if (!kIsWeb && Platform.isAndroid) {
+        final token = await _methodChannel.invokeMethod<String>(
+          'requestPlayIntegrityToken',
+          {
+            'nonce': nonce,
+            'cloudProjectNumber': challenge['android_cloud_project_number']?.toString(),
+          },
+        );
 
-      if (token == null || token.isEmpty) {
-        return false;
+        if (token == null || token.isEmpty) {
+          return false;
+        }
+
+        return apiClient.verifyAttestation(
+          platform: 'android',
+          nonce: nonce,
+          deviceFingerprint: deviceFingerprint,
+          integrityToken: token,
+        );
       }
 
-      return apiClient.verifyAttestation(
-        platform: 'android',
-        nonce: nonce,
-        deviceFingerprint: deviceFingerprint,
-        integrityToken: token,
-      );
-    }
+      if (!kIsWeb && Platform.isIOS) {
+        final attestation = await _methodChannel.invokeMapMethod<String, dynamic>(
+          'attestAppAttest',
+          {'nonce': nonce},
+        );
 
-    if (!kIsWeb && Platform.isIOS) {
-      final attestation = await _methodChannel.invokeMapMethod<String, dynamic>(
-        'attestAppAttest',
-        {'nonce': nonce},
-      );
+        if (attestation == null) {
+          return false;
+        }
 
-      if (attestation == null) {
-        return false;
+        return apiClient.verifyAttestation(
+          platform: 'ios',
+          nonce: nonce,
+          deviceFingerprint: deviceFingerprint,
+          keyId: attestation['key_id'] as String?,
+          attestationObject: attestation['attestation_object'] as String?,
+          clientDataHash: attestation['client_data_hash'] as String?,
+        );
       }
 
-      return apiClient.verifyAttestation(
-        platform: 'ios',
-        nonce: nonce,
-        deviceFingerprint: deviceFingerprint,
-        keyId: attestation['key_id'] as String?,
-        attestationObject: attestation['attestation_object'] as String?,
-        clientDataHash: attestation['client_data_hash'] as String?,
-      );
+      return false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    } on ApiException {
+      return false;
     }
-
-    return false;
   }
 
   void dispose() {
