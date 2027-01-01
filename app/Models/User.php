@@ -205,6 +205,20 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     }
 
     /**
+     * @return HasOne<SeekerPreference, $this>
+     */
+    public function preference(): HasOne
+    {
+        return $this->hasOne(SeekerPreference::class);
+    }
+
+    public function hasCompletedMatchingSetup(): bool
+    {
+        return ($this->profile?->isComplete() ?? false)
+            && ($this->preference?->isComplete() ?? false);
+    }
+
+    /**
      * @return HasMany<SeekerPhoto, $this>
      */
     public function photos(): HasMany

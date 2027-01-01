@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChatModerationController;
 use App\Http\Controllers\Api\IdentityModerationController;
 use App\Http\Controllers\Api\IdentityVerificationController;
+use App\Http\Controllers\Api\MatchingController;
 use App\Http\Controllers\Api\MobileSecurityController;
 use App\Http\Controllers\Api\ModerationController;
 use App\Http\Controllers\Api\ProfileController;
@@ -95,7 +96,9 @@ Route::middleware(['auth:sanctum', EnsureUserNotSuspendedOrBanned::class])->grou
     // User safety reports
     Route::post('/reports', [ModerationController::class, 'fileReport']);
 
-    // Seeker profile & private photo management
+    // Seeker profile, matching preferences ("what I am" & "what I want"), & private photo management
+    Route::get('/matching/me', [MatchingController::class, 'show']);
+    Route::put('/matching/me', [MatchingController::class, 'update']);
     Route::put('/profile', [ProfileController::class, 'updateProfile']);
     Route::post('/profile/photos', [ProfileController::class, 'uploadPhoto']);
     Route::delete('/profile/photos/{photo}', [ProfileController::class, 'deletePhoto']);

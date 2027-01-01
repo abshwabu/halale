@@ -190,13 +190,33 @@ class NikahApiClient {
     await _post('/api/wali/verification/submit-for-review', const {});
   }
 
-  // --- Profiles & Proposals ---
+  // --- Matching Setup ("What I Am" & "What I Want") & Compatible Profiles ---
 
-  Future<List<SeekerProfileSummary>> browseOppositeGenderProfiles({String? city}) async {
+  Future<Map<String, dynamic>> fetchMatchingSetup() async {
+    final json = await _get('/api/matching/me');
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> saveMatchingSetup({
+    required Map<String, dynamic> aboutMe,
+    required Map<String, dynamic> lookingFor,
+  }) async {
+    final json = await _put('/api/matching/me', {
+      'about_me': aboutMe,
+      'looking_for': lookingFor,
+    });
+    return Map<String, dynamic>.from(json['data'] as Map);
+  }
+
+  Future<CompatibleMatchesResponse> browseCompatibleMatches({String? city}) async {
     final query = city != null && city.isNotEmpty ? '?city=${Uri.encodeQueryComponent(city)}' : '';
     final json = await _get('/api/seekers$query');
     final items = json['data'] as List? ?? const [];
-    return items.map((e) => SeekerProfileSummary.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final meta = Map<String, dynamic>.from(json['meta'] as Map? ?? const {});
+    return CompatibleMatchesResponse(
+      matches: items.map((e) => SeekerProfileSummary.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+      setupComplete: meta['matching_setup_complete'] == true,
+    );
   }
 
   Future<List<ProposalModel>> listProposals() async {
@@ -280,6 +300,15 @@ class NikahApiClient {
 
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
     final response = await _http.post(
+      Uri.parse('$baseUrl$path'),
+      headers: authHeaders,
+      body: jsonEncode(body),
+    );
+    return _decodeResponse(response);
+  }
+
+  Future<Map<String, dynamic>> _put(String path, Map<String, dynamic> body) async {
+    final response = await _http.put(
       Uri.parse('$baseUrl$path'),
       headers: authHeaders,
       body: jsonEncode(body),

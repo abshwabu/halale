@@ -7,23 +7,29 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SeekerProfileResource;
 use App\Models\User;
+use App\Services\Matching\CompatibilityCalculator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
 class SeekerBrowseController extends Controller
 {
+    public function __construct(
+        private readonly CompatibilityCalculator $compatibilityCalculator,
+    ) {}
+
     /**
-     * Structured opposite-gender matchmaking directory (no swiping).
+     * Structured opposite-gender matchmaking directory ranked by mutual compatibility.
      * Photos are never included here; they remain hidden until released per proposal.
      */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request): JsonResponse
     {
         Gate::authorize('browse-seekers');
 
         /** @var User $viewer */
         $viewer = $request->user();
+        $viewer->load(['profile', 'preference', 'identityVerification']);
         $targetGender = $this->oppositeGenderFor($viewer);
 
         if ($targetGender === null) {
@@ -31,13 +37,12 @@ class SeekerBrowseController extends Controller
         }
 
         $query = User::query()
-            ->with(['identityVerification', 'profile'])
+            ->with(['identityVerification', 'profile', 'preference'])
             ->withCount('photos')
             ->where('role', UserRole::Seeker->value)
             ->where('gender', $targetGender->value)
             ->whereNotNull('identity_verified_at')
-            ->where('id', '!=', $viewer->id)
-            ->latest('id');
+            ->where('id', '!=', $viewer->id);
 
         if ($request->filled('city')) {
             $city = $request->string('city')->toString();
@@ -53,7 +58,33 @@ class SeekerBrowseController extends Controller
             });
         }
 
-        return SeekerProfileResource::collection($query->paginate(20));
+        $candidates = $query->get();
+
+        // Filter to mutually compatible seekers and sort by highest compatibility score first.
+        $compatible = $candidates
+            ->map(function (User $candidate) use ($viewer): ?User {
+                $result = $this->compatibilityCalculator->evaluate($viewer, $candidate);
+
+                if (! $result->compatible) {
+                    return null;
+                }
+
+                $candidate->setAttribute('compatibility_score', $result->score);
+                $candidate->setAttribute('compatibility_reasons', $result->matchedReasons);
+
+                return $candidate;
+            })
+            ->filter()
+            ->sortByDesc(static fn (User $u): int => (int) $u->getAttribute('compatibility_score'))
+            ->values();
+
+        return response()->json([
+            'data' => SeekerProfileResource::collection($compatible)->resolve($request),
+            'meta' => [
+                'matching_setup_complete' => $viewer->hasCompletedMatchingSetup(),
+                'total_compatible' => $compatible->count(),
+            ],
+        ]);
     }
 
     /**
@@ -65,6 +96,7 @@ class SeekerBrowseController extends Controller
 
         /** @var User $viewer */
         $viewer = $request->user();
+        $viewer->load(['profile', 'preference', 'identityVerification']);
         $targetGender = $this->oppositeGenderFor($viewer);
 
         if (
@@ -77,7 +109,10 @@ class SeekerBrowseController extends Controller
             abort(403, 'You may only view verified opposite-gender seeker profiles.');
         }
 
-        $seeker->load(['identityVerification', 'profile'])->loadCount('photos');
+        $seeker->load(['identityVerification', 'profile', 'preference'])->loadCount('photos');
+        $result = $this->compatibilityCalculator->evaluate($viewer, $seeker);
+        $seeker->setAttribute('compatibility_score', $result->score);
+        $seeker->setAttribute('compatibility_reasons', $result->matchedReasons);
 
         return new SeekerProfileResource($seeker);
     }

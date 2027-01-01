@@ -76,6 +76,8 @@ class SeekerProfileSummary {
     required this.education,
     required this.photosHidden,
     required this.photoCount,
+    this.compatibilityScore,
+    this.compatibilityReasons = const [],
   });
 
   final int id;
@@ -88,9 +90,12 @@ class SeekerProfileSummary {
   final String? education;
   final bool photosHidden;
   final int photoCount;
+  final int? compatibilityScore;
+  final List<String> compatibilityReasons;
 
   factory SeekerProfileSummary.fromJson(Map<String, dynamic> json) {
     final profile = Map<String, dynamic>.from(json['profile'] as Map? ?? const {});
+    final compat = Map<String, dynamic>.from(json['compatibility'] as Map? ?? const {});
     return SeekerProfileSummary(
       id: json['id'] as int,
       name: (json['name'] ?? '').toString(),
@@ -102,8 +107,20 @@ class SeekerProfileSummary {
       education: profile['education']?.toString(),
       photosHidden: json['photos_hidden'] != false,
       photoCount: (json['photo_count'] as num?)?.toInt() ?? 0,
+      compatibilityScore: (compat['score'] as num?)?.toInt(),
+      compatibilityReasons: List<String>.from(compat['reasons'] as List? ?? const []),
     );
   }
+}
+
+class CompatibleMatchesResponse {
+  const CompatibleMatchesResponse({
+    required this.matches,
+    required this.setupComplete,
+  });
+
+  final List<SeekerProfileSummary> matches;
+  final bool setupComplete;
 }
 
 class ProposalModel {

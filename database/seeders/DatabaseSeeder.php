@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use App\Enums\WaliLinkStatus;
 use App\Enums\WaliRelationship;
 use App\Models\IdentityVerification;
+use App\Models\SeekerPreference;
 use App\Models\SeekerProfile;
 use App\Models\User;
 use App\Models\WaliLink;
@@ -166,11 +167,34 @@ class DatabaseSeeder extends Seeder
             'user_id' => $female->id,
             'city' => 'Addis Ababa',
             'country' => 'Ethiopia',
+            'birth_year' => 1999,
+            'education_level' => 'masters',
             'education' => 'MSc Computer Science',
             'occupation' => 'Software Engineer',
+            'prayer_level' => 'five_daily',
+            'wants_children' => 'yes',
+            'willing_to_relocate' => 'open',
+            'languages' => ['amharic', 'english', 'arabic'],
             'religiosity_summary' => 'Practicing Muslimah, observes five daily prayers and hijab.',
             'marriage_timeline' => 'within_6_months',
             'bio' => 'Seeking a practicing, family-oriented spouse for a Sharia-compliant nikah.',
+            'profile_completed_at' => now(),
+        ]);
+
+        SeekerPreference::query()->create([
+            'user_id' => $female->id,
+            'min_age' => 25,
+            'max_age' => 36,
+            'preferred_cities' => ['Addis Ababa'],
+            'preferred_marital_statuses' => ['never_married'],
+            'accepts_existing_marriages' => false,
+            'min_prayer_level' => 'five_daily',
+            'preferred_education_levels' => ['bachelors', 'masters', 'doctorate'],
+            'wants_children' => 'yes',
+            'preferred_timelines' => ['within_6_months', 'within_1_year'],
+            'preferred_languages' => ['amharic', 'english'],
+            'min_compatibility_score' => 65,
+            'preferences_completed_at' => now(),
         ]);
 
         // 5. Verified Male Seeker
@@ -212,11 +236,34 @@ class DatabaseSeeder extends Seeder
             'user_id' => $male->id,
             'city' => 'Addis Ababa',
             'country' => 'Ethiopia',
+            'birth_year' => 1996,
+            'education_level' => 'bachelors',
             'education' => 'BSc Civil Engineering',
             'occupation' => 'Structural Engineer',
+            'prayer_level' => 'five_daily',
+            'wants_children' => 'yes',
+            'willing_to_relocate' => 'open',
+            'languages' => ['amharic', 'english'],
             'religiosity_summary' => 'Practicing Muslim committed to sunnah and family values.',
             'marriage_timeline' => 'within_6_months',
             'bio' => 'Ready for serious marriage with full wali and family involvement.',
+            'profile_completed_at' => now(),
+        ]);
+
+        SeekerPreference::query()->create([
+            'user_id' => $male->id,
+            'min_age' => 22,
+            'max_age' => 32,
+            'preferred_cities' => [],
+            'preferred_marital_statuses' => ['never_married', 'divorced'],
+            'accepts_existing_marriages' => false,
+            'min_prayer_level' => 'five_daily',
+            'preferred_education_levels' => ['bachelors', 'masters', 'islamic_studies'],
+            'wants_children' => 'yes',
+            'preferred_timelines' => ['within_6_months', 'within_1_year'],
+            'preferred_languages' => ['amharic', 'english'],
+            'min_compatibility_score' => 65,
+            'preferences_completed_at' => now(),
         ]);
 
         // 6. Second Verified Female Seeker (assigned to Approved Imam path — ready to test!)
@@ -268,11 +315,34 @@ class DatabaseSeeder extends Seeder
             'user_id' => $maryam->id,
             'city' => 'Adama',
             'country' => 'Ethiopia',
+            'birth_year' => 1998,
+            'education_level' => 'islamic_studies',
             'education' => 'BA Islamic Studies',
             'occupation' => 'Teacher',
+            'prayer_level' => 'five_daily',
+            'wants_children' => 'yes',
+            'willing_to_relocate' => 'yes',
+            'languages' => ['amharic', 'afaan_oromo', 'arabic'],
             'religiosity_summary' => 'Practicing Muslimah seeking a sincere nikah under approved imam supervision.',
             'marriage_timeline' => 'within_1_year',
             'bio' => 'Looking for a kind, practicing spouse committed to building a Muslim home.',
+            'profile_completed_at' => now(),
+        ]);
+
+        SeekerPreference::query()->create([
+            'user_id' => $maryam->id,
+            'min_age' => 24,
+            'max_age' => 38,
+            'preferred_cities' => [],
+            'preferred_marital_statuses' => ['never_married', 'divorced', 'widowed'],
+            'accepts_existing_marriages' => false,
+            'min_prayer_level' => 'five_daily',
+            'preferred_education_levels' => [],
+            'wants_children' => 'yes',
+            'preferred_timelines' => ['within_6_months', 'within_1_year'],
+            'preferred_languages' => ['amharic', 'afaan_oromo'],
+            'min_compatibility_score' => 60,
+            'preferences_completed_at' => now(),
         ]);
     }
 }
