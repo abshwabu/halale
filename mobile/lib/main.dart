@@ -5,7 +5,7 @@ import 'core/security/device_security_service.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://127.0.0.1:8000');
+  const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://nikah.yenesuq.com');
   const initialToken = String.fromEnvironment('API_TOKEN', defaultValue: '');
   const deviceFingerprint = String.fromEnvironment('DEVICE_FINGERPRINT', defaultValue: 'flutter-device-001');
 
