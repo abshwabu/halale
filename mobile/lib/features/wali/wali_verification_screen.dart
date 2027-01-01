@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/security/device_security_service.dart';
 import '../../core/security/screen_privacy_guard.dart';
+import '../../core/theme/nikah_theme.dart';
 
 class WaliVerificationScreen extends StatefulWidget {
   const WaliVerificationScreen({
@@ -23,9 +24,12 @@ class _WaliVerificationScreenState extends State<WaliVerificationScreen> {
   final _phoneCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
+
+  int _step = 0;
   String? _statusMessage;
   bool _isError = false;
   String? _busyAction;
+  bool _otpSent = false;
   bool _phoneVerified = false;
 
   Future<void> _run(
@@ -49,7 +53,7 @@ class _WaliVerificationScreenState extends State<WaliVerificationScreen> {
         onSuccess?.call();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok), backgroundColor: Colors.teal),
+        SnackBar(content: Text(ok), backgroundColor: NikahColors.primary),
       );
       if (refreshCapabilities) {
         widget.onUpdated();
@@ -57,139 +61,201 @@ class _WaliVerificationScreenState extends State<WaliVerificationScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Error (${e.statusCode}): ${e.message}';
+        _statusMessage = e.message;
         _isError = true;
       });
     } finally {
-      if (mounted) {
-        setState(() => _busyAction = null);
-      }
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
-  Widget _btn(String key, String label, VoidCallback onPressed, {bool filled = false}) {
+  Widget _btn(String key, String label, VoidCallback onPressed, {bool filled = true}) {
     final child = _busyAction == key
         ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
         : Text(label);
-    if (filled) {
-      return FilledButton(onPressed: _busyAction == null ? onPressed : null, child: child);
-    }
-    return ElevatedButton(onPressed: _busyAction == null ? onPressed : null, child: child);
+    return filled
+        ? FilledButton(onPressed: _busyAction == null ? onPressed : null, child: child)
+        : OutlinedButton(onPressed: _busyAction == null ? onPressed : null, child: child);
   }
 
   @override
   Widget build(BuildContext context) {
+    const steps = ['Phone', 'Fayda ID', 'Device'];
+
     return ScreenPrivacyGuard(
       securityService: widget.securityService,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_statusMessage != null)
-            Card(
-              color: _isError ? Colors.red.shade50 : Colors.teal.shade50,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Icon(
-                      _isError ? Icons.error_outline : Icons.check_circle_outline,
-                      color: _isError ? Colors.red : Colors.teal,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_statusMessage!)),
-                  ],
+          if (_statusMessage != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _isError ? NikahColors.dangerSoft : NikahColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _statusMessage!,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: _isError ? NikahColors.danger : NikahColors.primary,
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+          ],
+          Row(
+            children: List.generate(steps.length, (i) {
+              final active = i == _step;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _step = i),
+                  child: Container(
+                    margin: EdgeInsets.only(right: i < steps.length - 1 ? 8 : 0),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: active ? NikahColors.primary : NikahColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: active ? NikahColors.primary : NikahColors.border),
+                    ),
+                    child: Text(
+                      '${i + 1}. ${steps[i]}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: active ? NikahColors.onPrimary : NikahColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: _buildStep(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep() {
+    if (_step == 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
               const Expanded(
-                child: Text('Wali Independent Verification', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                child: Text('Wali Phone OTP', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               ),
               if (_phoneVerified)
-                Chip(
-                  avatar: const Icon(Icons.verified, color: Colors.teal, size: 18),
-                  label: const Text('Verified'),
-                  backgroundColor: Colors.teal.shade50,
-                ),
+                const Text('Verified ✓', style: TextStyle(color: NikahColors.primary, fontWeight: FontWeight.w600)),
             ],
           ),
-          const SizedBox(height: 8),
-          const Text('Phone, National ID, and device must be distinct from the seeker. A recorded moderator video call with consent completes approval.'),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           TextField(
             controller: _phoneCtrl,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Wali Phone (E.164)'),
+            decoration: const InputDecoration(labelText: 'Wali Phone (+2519...)'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           _btn(
             'request_otp',
-            'Request Wali OTP',
+            _otpSent ? 'Resend OTP' : 'Send OTP SMS',
             () => _run(
               'request_otp',
               () => widget.apiClient.requestPhoneOtp(_phoneCtrl.text.trim()),
               'OTP SMS sent.',
+              onSuccess: () => _otpSent = true,
             ),
+            filled: !_otpSent,
           ),
-          TextField(
-            controller: _otpCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: '6-digit OTP'),
-          ),
-          const SizedBox(height: 8),
-          _btn(
-            'verify_otp',
-            'Verify Wali OTP',
-            () => _run(
+          if (_otpSent) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _otpCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '6-digit code'),
+            ),
+            const SizedBox(height: 12),
+            _btn(
               'verify_otp',
-              () => widget.apiClient.verifyPhoneOtp(_phoneCtrl.text.trim(), _otpCtrl.text.trim()),
-              'Wali phone verified!',
-              refreshCapabilities: true,
-              onSuccess: () {
-                _phoneVerified = true;
-                _otpCtrl.clear();
-              },
+              'Verify Code',
+              () => _run(
+                'verify_otp',
+                () => widget.apiClient.verifyPhoneOtp(_phoneCtrl.text.trim(), _otpCtrl.text.trim()),
+                'Wali phone verified!',
+                refreshCapabilities: true,
+                onSuccess: () {
+                  _phoneVerified = true;
+                  _otpSent = false;
+                  _otpCtrl.clear();
+                  _step = 1;
+                },
+              ),
             ),
-            filled: true,
-          ),
-          const Divider(height: 32),
-          TextField(controller: _idCtrl, decoration: const InputDecoration(labelText: 'Wali Fayda National ID')),
-          const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
+
+    if (_step == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Wali Fayda National ID', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          TextField(controller: _idCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN / FAN')),
+          const SizedBox(height: 16),
           _btn(
             'national_id',
-            'Verify Wali National ID',
+            'Verify National ID',
             () => _run(
               'national_id',
               () => widget.apiClient.verifyWaliNationalId(_idCtrl.text.trim()),
               'Wali National ID verified.',
               refreshCapabilities: true,
+              onSuccess: () => _step = 2,
             ),
-          ),
-          const SizedBox(height: 12),
-          _btn(
-            'device',
-            'Register Separate Wali Device',
-            () => _run(
-              'device',
-              () => widget.apiClient.registerWaliDevice(),
-              'Wali device registered.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          _btn(
-            'submit',
-            'Submit for Moderator Review',
-            () => _run(
-              'submit',
-              () => widget.apiClient.submitWaliForReview(),
-              'Submitted for moderator video-call verification.',
-              refreshCapabilities: true,
-            ),
-            filled: true,
           ),
         ],
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Separate Device & Review', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        const Text(
+          'Register your separate device, then submit for the recorded moderator video call.',
+          style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+        ),
+        const SizedBox(height: 16),
+        _btn(
+          'device',
+          'Register This Device',
+          () => _run('device', () => widget.apiClient.registerWaliDevice(), 'Device registered.'),
+          filled: false,
+        ),
+        const SizedBox(height: 12),
+        _btn(
+          'submit',
+          'Submit for Moderator Review',
+          () => _run(
+            'submit',
+            () => widget.apiClient.submitWaliForReview(),
+            'Submitted for moderator video-call review.',
+            refreshCapabilities: true,
+          ),
+        ),
+      ],
     );
   }
 }

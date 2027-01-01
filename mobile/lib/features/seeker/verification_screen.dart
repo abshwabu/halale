@@ -3,6 +3,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/security/device_security_service.dart';
 import '../../core/security/screen_privacy_guard.dart';
+import '../../core/theme/nikah_theme.dart';
 
 class SeekerVerificationScreen extends StatefulWidget {
   const SeekerVerificationScreen({
@@ -30,6 +31,7 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
   final _familyCodeCtrl = TextEditingController();
   final _imamReasonCtrl = TextEditingController();
 
+  int _step = 0;
   String _maritalStatus = 'never_married';
   int _existingMarriagesCount = 0;
   String _waliRelationship = 'father';
@@ -38,6 +40,7 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
   String? _busyAction;
   late bool _phoneVerified;
   bool _otpSent = false;
+  bool _showPhoneUpdate = false;
 
   @override
   void initState() {
@@ -67,10 +70,7 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
         onSuccess?.call();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(successMessage),
-          backgroundColor: Colors.teal,
-        ),
+        SnackBar(content: Text(successMessage), backgroundColor: NikahColors.primary),
       );
       if (refreshCapabilities) {
         widget.onUpdated();
@@ -78,180 +78,392 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Error (${e.statusCode}): ${e.message}';
+        _statusMessage = e.message;
         _isError = true;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Request failed: $e';
+        _statusMessage = 'Connection error. Please try again.';
         _isError = true;
       });
     } finally {
-      if (mounted) {
-        setState(() => _busyAction = null);
-      }
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
-  Widget _actionButton({
-    required String actionKey,
-    required String label,
-    required VoidCallback onPressed,
-    bool filled = false,
-  }) {
-    final isBusy = _busyAction == actionKey;
-    final child = isBusy
+  Widget _btn(String key, String label, VoidCallback onPressed, {bool filled = true}) {
+    final child = _busyAction == key
         ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
         : Text(label);
-
-    if (filled) {
-      return FilledButton(onPressed: _busyAction == null ? onPressed : null, child: child);
-    }
-    return ElevatedButton(onPressed: _busyAction == null ? onPressed : null, child: child);
+    return filled
+        ? FilledButton(onPressed: _busyAction == null ? onPressed : null, child: child)
+        : OutlinedButton(onPressed: _busyAction == null ? onPressed : null, child: child);
   }
 
   @override
   Widget build(BuildContext context) {
-    final perms = widget.capabilities.permissions;
+    final caps = widget.capabilities;
 
     return ScreenPrivacyGuard(
       securityService: widget.securityService,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_statusMessage != null)
+          if (_statusMessage != null) ...[
+            _statusBanner(_statusMessage!, isError: _isError),
+            const SizedBox(height: 16),
+          ],
+          if (caps.identityVerified) ...[
+            _verifiedSummaryCard(caps),
+            const SizedBox(height: 16),
             Card(
-              color: _isError ? Colors.red.shade50 : Colors.teal.shade50,
               child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      _isError ? Icons.error_outline : Icons.check_circle_outline,
-                      color: _isError ? Colors.red : Colors.teal,
+                    InkWell(
+                      onTap: () => setState(() => _showPhoneUpdate = !_showPhoneUpdate),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.sms_outlined, size: 20, color: NikahColors.primary),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'Update / Test Phone OTP',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                            ),
+                          ),
+                          Icon(
+                            _showPhoneUpdate ? Icons.expand_less : Icons.expand_more,
+                            color: NikahColors.textSecondary,
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_statusMessage!)),
+                    if (_showPhoneUpdate) ...[
+                      const SizedBox(height: 16),
+                      _phoneOtpSection(),
+                    ],
                   ],
                 ),
               ),
             ),
-          Row(
-            children: [
-              const Expanded(
-                child: Text('1. Phone OTP Verification', style: TextStyle(fontWeight: FontWeight.bold)),
+          ] else ...[
+            _stepHeader(),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: _buildCurrentStep(caps),
               ),
-              if (_phoneVerified)
-                Chip(
-                  avatar: const Icon(Icons.verified, color: Colors.teal, size: 18),
-                  label: const Text('Verified'),
-                  backgroundColor: Colors.teal.shade50,
+            ),
+          ],
+          if (caps.permissions.canLinkWali || caps.permissions.canRequestImam) ...[
+            const SizedBox(height: 16),
+            _waliLinkCard(caps),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _verifiedSummaryCard(UserCapabilities caps) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: NikahColors.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.verified_outlined, color: NikahColors.primary, size: 24),
                 ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Account Verified', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                      Text(
+                        'You can browse verified matches and send proposals.',
+                        style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(),
+            _checkRow('Phone OTP', _phoneVerified),
+            const SizedBox(height: 8),
+            _checkRow('Fayda National ID (18+)', caps.identityVerified),
+            const SizedBox(height: 8),
+            _checkRow('Moderator Approval', caps.identityVerified),
+            if (caps.gender == 'female') ...[
+              const SizedBox(height: 8),
+              _checkRow('Verified Wali / Approved Imam', caps.hasVerifiedWali),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _checkRow(String label, bool done) {
+    return Row(
+      children: [
+        Icon(
+          done ? Icons.check_circle_outline : Icons.radio_button_unchecked,
+          size: 20,
+          color: done ? NikahColors.primary : NikahColors.textSecondary,
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
+        Text(
+          done ? 'Verified' : 'Pending',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: done ? NikahColors.primary : NikahColors.textSecondary,
           ),
-          TextField(
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Phone (E.164 e.g. +251911223344)'),
-          ),
-          const SizedBox(height: 8),
-          _actionButton(
-            actionKey: 'request_otp',
-            label: _otpSent ? 'Resend OTP' : 'Request OTP',
-            onPressed: () => _run(
-              'request_otp',
-              () => widget.apiClient.requestPhoneOtp(_phoneCtrl.text.trim()),
-              'OTP SMS sent. Enter the 6-digit code below.',
-              onSuccess: () => _otpSent = true,
+        ),
+      ],
+    );
+  }
+
+  Widget _stepHeader() {
+    const labels = ['Phone', 'Fayda ID', 'Status', 'Submit'];
+    return Row(
+      children: List.generate(labels.length, (i) {
+        final active = i == _step;
+        return Expanded(
+          child: GestureDetector(
+            onTap: () => setState(() => _step = i),
+            child: Container(
+              margin: EdgeInsets.only(right: i < labels.length - 1 ? 8 : 0),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: active ? NikahColors.primary : NikahColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: active ? NikahColors.primary : NikahColors.border),
+              ),
+              child: Text(
+                '${i + 1}. ${labels[i]}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: active ? NikahColors.onPrimary : NikahColors.textSecondary,
+                ),
+              ),
             ),
           ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildCurrentStep(UserCapabilities caps) {
+    switch (_step) {
+      case 0:
+        return _phoneOtpSection();
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Fayda National ID', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            const Text(
+              'Encrypted at rest. Used to confirm age 18+ and one account per person.',
+              style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextField(controller: _faydaIdCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN / FAN')),
+            const SizedBox(height: 16),
+            _btn(
+              'national_id',
+              'Verify National ID',
+              () => _run(
+                'national_id',
+                () => widget.apiClient.verifySeekerNationalId(_faydaIdCtrl.text.trim()),
+                'National ID verified.',
+                refreshCapabilities: true,
+                onSuccess: () => _step = 2,
+              ),
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Marital Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _maritalStatus,
+              decoration: const InputDecoration(labelText: 'Current status'),
+              items: const [
+                DropdownMenuItem(value: 'never_married', child: Text('Never Married')),
+                DropdownMenuItem(value: 'divorced', child: Text('Divorced')),
+                DropdownMenuItem(value: 'widowed', child: Text('Widowed')),
+                DropdownMenuItem(value: 'married', child: Text('Married (declare existing)')),
+              ],
+              onChanged: (v) => setState(() {
+                _maritalStatus = v ?? 'never_married';
+                _existingMarriagesCount = _maritalStatus == 'married' ? 1 : 0;
+              }),
+            ),
+            const SizedBox(height: 16),
+            _btn(
+              'marital_status',
+              'Save & Continue',
+              () => _run(
+                'marital_status',
+                () => widget.apiClient.updateMaritalStatus(
+                  maritalStatus: _maritalStatus,
+                  existingMarriagesCount: _existingMarriagesCount,
+                  existingMarriagesDetails: _maritalStatus == 'married'
+                      ? [
+                          {'married_since_year': 2021, 'spouse_aware': true, 'dependents_count': 0},
+                        ]
+                      : null,
+                ),
+                'Marital status saved.',
+                onSuccess: () => _step = 3,
+              ),
+            ),
+          ],
+        );
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Submit for Moderator Review', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            const Text(
+              'A human moderator will review your verification before unlocking browsing and proposals.',
+              style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            _btn(
+              'submit_review',
+              'Submit Application',
+              () => _run(
+                'submit_review',
+                () => widget.apiClient.submitIdentityForReview(),
+                'Submitted for manual moderator review.',
+                refreshCapabilities: true,
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _phoneOtpSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Phone Verification', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+            if (_phoneVerified)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: NikahColors.primarySoft,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'Verified ✓',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NikahColors.primary),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _phoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'Phone number (+2519...)'),
+        ),
+        const SizedBox(height: 12),
+        _btn(
+          'request_otp',
+          _otpSent ? 'Resend OTP' : 'Send OTP SMS',
+          () => _run(
+            'request_otp',
+            () => widget.apiClient.requestPhoneOtp(_phoneCtrl.text.trim()),
+            'OTP SMS sent.',
+            onSuccess: () => _otpSent = true,
+          ),
+          filled: !_otpSent,
+        ),
+        if (_otpSent) ...[
+          const SizedBox(height: 16),
           TextField(
             controller: _otpCtrl,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: '6-digit OTP Code'),
+            decoration: const InputDecoration(labelText: '6-digit code'),
           ),
-          const SizedBox(height: 8),
-          _actionButton(
-            actionKey: 'verify_otp',
-            label: 'Verify OTP',
-            filled: true,
-            onPressed: () => _run(
+          const SizedBox(height: 12),
+          _btn(
+            'verify_otp',
+            'Verify Code',
+            () => _run(
               'verify_otp',
               () => widget.apiClient.verifyPhoneOtp(_phoneCtrl.text.trim(), _otpCtrl.text.trim()),
-              'Phone number verified!',
+              'Phone verified!',
               refreshCapabilities: true,
               onSuccess: () {
                 _phoneVerified = true;
                 _otpCtrl.clear();
+                _otpSent = false;
+                if (!widget.capabilities.identityVerified) {
+                  _step = 1;
+                }
               },
             ),
           ),
-          const Divider(height: 32),
-          const Text('2. Fayda National ID (18+ Enforced Server-Side)', style: TextStyle(fontWeight: FontWeight.bold)),
-          TextField(controller: _faydaIdCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN/FAN')),
-          const SizedBox(height: 8),
-          _actionButton(
-            actionKey: 'national_id',
-            label: 'Verify National ID',
-            onPressed: () => _run(
-              'national_id',
-              () => widget.apiClient.verifySeekerNationalId(_faydaIdCtrl.text.trim()),
-              'National ID verified.',
-              refreshCapabilities: true,
+        ],
+      ],
+    );
+  }
+
+  Widget _waliLinkCard(UserCapabilities caps) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Wali Guardian', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            const Text(
+              'Female seekers must link a verified wali (or request a moderator-approved imam) before receiving proposals.',
+              style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
             ),
-          ),
-          const Divider(height: 32),
-          const Text('3. Marital Status (Including Existing Marriages)', style: TextStyle(fontWeight: FontWeight.bold)),
-          DropdownButton<String>(
-            value: _maritalStatus,
-            items: const [
-              DropdownMenuItem(value: 'never_married', child: Text('Never Married')),
-              DropdownMenuItem(value: 'divorced', child: Text('Divorced')),
-              DropdownMenuItem(value: 'widowed', child: Text('Widowed')),
-              DropdownMenuItem(value: 'married', child: Text('Married (declare existing marriages)')),
-            ],
-            onChanged: (v) => setState(() {
-              _maritalStatus = v ?? 'never_married';
-              _existingMarriagesCount = _maritalStatus == 'married' ? 1 : 0;
-            }),
-          ),
-          _actionButton(
-            actionKey: 'marital_status',
-            label: 'Save Marital Status',
-            onPressed: () => _run(
-              'marital_status',
-              () => widget.apiClient.updateMaritalStatus(
-                maritalStatus: _maritalStatus,
-                existingMarriagesCount: _existingMarriagesCount,
-                existingMarriagesDetails: _maritalStatus == 'married'
-                    ? [
-                        {'married_since_year': 2021, 'spouse_aware': true, 'dependents_count': 0},
-                      ]
-                    : null,
-              ),
-              'Marital status saved.',
+            const SizedBox(height: 16),
+            TextField(
+              controller: _waliIdCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Wali User ID'),
             ),
-          ),
-          const SizedBox(height: 12),
-          _actionButton(
-            actionKey: 'submit_review',
-            label: 'Submit for Moderator Approval',
-            filled: true,
-            onPressed: () => _run(
-              'submit_review',
-              () => widget.apiClient.submitIdentityForReview(),
-              'Submitted for manual moderator review.',
-              refreshCapabilities: true,
-            ),
-          ),
-          if (perms.canLinkWali) ...[
-            const Divider(height: 32),
-            const Text('4. Link Your Wali (Required for Female Seekers)', style: TextStyle(fontWeight: FontWeight.bold)),
-            TextField(controller: _waliIdCtrl, decoration: const InputDecoration(labelText: 'Wali User ID')),
-            TextField(controller: _familyCodeCtrl, decoration: const InputDecoration(labelText: 'Family Group Code (optional)')),
-            DropdownButton<String>(
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
               value: _waliRelationship,
+              decoration: const InputDecoration(labelText: 'Relationship'),
               items: const [
                 DropdownMenuItem(value: 'father', child: Text('Father')),
                 DropdownMenuItem(value: 'brother', child: Text('Brother')),
@@ -261,10 +473,16 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
               ],
               onChanged: (v) => setState(() => _waliRelationship = v ?? 'father'),
             ),
-            _actionButton(
-              actionKey: 'link_wali',
-              label: 'Link Wali',
-              onPressed: () => _run(
+            const SizedBox(height: 12),
+            TextField(
+              controller: _familyCodeCtrl,
+              decoration: const InputDecoration(labelText: 'Family Group Code (optional)'),
+            ),
+            const SizedBox(height: 12),
+            _btn(
+              'link_wali',
+              'Link Wali',
+              () => _run(
                 'link_wali',
                 () => widget.apiClient.linkWali(
                   waliId: int.parse(_waliIdCtrl.text.trim()),
@@ -275,22 +493,57 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
                 refreshCapabilities: true,
               ),
             ),
-          ],
-          if (perms.canRequestImam) ...[
-            const Divider(height: 32),
-            const Text('No Eligible Family Wali? Request Approved Imam', style: TextStyle(fontWeight: FontWeight.bold)),
-            TextField(controller: _imamReasonCtrl, decoration: const InputDecoration(labelText: 'Reason for Imam Request')),
-            _actionButton(
-              actionKey: 'request_imam',
-              label: 'Request Approved Imam',
-              onPressed: () => _run(
+            if (caps.permissions.canRequestImam) ...[
+              const Divider(),
+              TextField(
+                controller: _imamReasonCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'No eligible wali? Reason for Approved Imam'),
+              ),
+              const SizedBox(height: 12),
+              _btn(
                 'request_imam',
-                () => widget.apiClient.requestApprovedImam(_imamReasonCtrl.text.trim()),
-                'Imam request submitted for moderator review.',
-                refreshCapabilities: true,
+                'Request Approved Imam',
+                () => _run(
+                  'request_imam',
+                  () => widget.apiClient.requestApprovedImam(_imamReasonCtrl.text.trim()),
+                  'Imam request submitted.',
+                  refreshCapabilities: true,
+                ),
+                filled: false,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusBanner(String message, {required bool isError}) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isError ? NikahColors.dangerSoft : NikahColors.primarySoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isError ? Icons.error_outline : Icons.check_circle_outline,
+            size: 20,
+            color: isError ? NikahColors.danger : NikahColors.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 13,
+                color: isError ? NikahColors.danger : NikahColors.primary,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

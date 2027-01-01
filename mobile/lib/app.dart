@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'core/api/api_client.dart';
 import 'core/models/models.dart';
 import 'core/security/device_security_service.dart';
+import 'core/theme/nikah_theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/proposals/proposals_screen.dart';
 import 'features/seeker/profiles_screen.dart';
@@ -55,6 +56,7 @@ class _NikahAppState extends State<NikahApp> {
       _apiClient = client;
       _capabilities = null;
       _error = null;
+      _tabIndex = 0;
     });
 
     await widget.securityService.initialize(
@@ -77,9 +79,9 @@ class _NikahAppState extends State<NikahApp> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Network error: $e');
+      setState(() => _error = 'Could not connect to server.');
     }
   }
 
@@ -92,9 +94,7 @@ class _NikahAppState extends State<NikahApp> {
       setState(() {
         _capabilities = capabilities;
       });
-    } catch (_) {
-      // Keep existing UI state intact if background refresh fails.
-    }
+    } catch (_) {}
   }
 
   Future<void> _logout() async {
@@ -114,8 +114,9 @@ class _NikahAppState extends State<NikahApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nikah Supervised Matchmaking',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      title: 'Nikah',
+      debugShowCheckedModeBanner: false,
+      theme: NikahTheme.light(),
       home: _buildHome(),
     );
   }
@@ -133,7 +134,7 @@ class _NikahAppState extends State<NikahApp> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Nikah'),
-          actions: [IconButton(onPressed: _logout, icon: const Icon(Icons.logout))],
+          actions: [IconButton(onPressed: _logout, icon: const Icon(Icons.logout_outlined))],
         ),
         body: Center(
           child: Padding(
@@ -141,8 +142,8 @@ class _NikahAppState extends State<NikahApp> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_error!, textAlign: TextAlign.center),
-                const SizedBox(height: 12),
+                Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: NikahColors.textSecondary)),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () => _attachClientAndBootstrap(_token),
                   child: const Text('Retry'),
@@ -160,36 +161,14 @@ class _NikahAppState extends State<NikahApp> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    // Tabs are derived strictly from server-computed capabilities.
-    final tabs = <({String label, IconData icon, Widget screen})>[];
-
-    if (caps.permissions.canVerifyAsWali) {
-      tabs.add((
-        label: 'Wali Verify',
-        icon: Icons.verified_user_outlined,
-        screen: WaliVerificationScreen(
-          apiClient: client,
-          securityService: widget.securityService,
-          onUpdated: _refreshCapabilitiesSilently,
-        ),
-      ));
-    } else {
-      tabs.add((
-        label: 'Verification',
-        icon: Icons.verified_user_outlined,
-        screen: SeekerVerificationScreen(
-          apiClient: client,
-          securityService: widget.securityService,
-          capabilities: caps,
-          onUpdated: _refreshCapabilitiesSilently,
-        ),
-      ));
-    }
+    // Order tabs so verified users land directly on the most useful screen.
+    final tabs = <({String label, IconData icon, IconData activeIcon, Widget screen})>[];
 
     if (caps.permissions.canBrowseSeekers) {
       tabs.add((
-        label: 'Profiles',
+        label: 'Matches',
         icon: Icons.people_outline,
+        activeIcon: Icons.people,
         screen: SeekerProfilesScreen(
           apiClient: client,
           capabilities: caps,
@@ -200,6 +179,7 @@ class _NikahAppState extends State<NikahApp> {
     tabs.add((
       label: 'Proposals',
       icon: Icons.handshake_outlined,
+      activeIcon: Icons.handshake,
       screen: ProposalsScreen(
         apiClient: client,
         securityService: widget.securityService,
@@ -207,35 +187,81 @@ class _NikahAppState extends State<NikahApp> {
       ),
     ));
 
+    if (caps.permissions.canVerifyAsWali) {
+      tabs.add((
+        label: 'Wali',
+        icon: Icons.verified_user_outlined,
+        activeIcon: Icons.verified_user,
+        screen: WaliVerificationScreen(
+          apiClient: client,
+          securityService: widget.securityService,
+          onUpdated: _refreshCapabilitiesSilently,
+        ),
+      ));
+    } else {
+      tabs.add((
+        label: 'Verify',
+        icon: Icons.verified_user_outlined,
+        activeIcon: Icons.verified_user,
+        screen: SeekerVerificationScreen(
+          apiClient: client,
+          securityService: widget.securityService,
+          capabilities: caps,
+          onUpdated: _refreshCapabilitiesSilently,
+        ),
+      ));
+    }
+
     final safeIndex = _tabIndex.clamp(0, tabs.length - 1);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(tabs[safeIndex].label),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
+          Tooltip(
+            message: _attested ? 'Device attested' : 'Device protected (FLAG_SECURE)',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Icon(
-                _attested ? Icons.shield : Icons.shield_outlined,
-                color: _attested ? Colors.teal : Colors.orange,
+                Icons.shield_outlined,
+                size: 20,
+                color: _attested ? NikahColors.primary : NikahColors.textSecondary,
               ),
             ),
           ),
           IconButton(
             tooltip: 'Sign Out',
             onPressed: _logout,
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout_outlined, size: 20),
           ),
         ],
       ),
-      body: tabs[safeIndex].screen,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: tabs
-            .map((t) => NavigationDestination(icon: Icon(t.icon), label: t.label))
-            .toList(),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: KeyedSubtree(
+          key: ValueKey(tabs[safeIndex].label),
+          child: tabs[safeIndex].screen,
+        ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: NikahColors.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: safeIndex,
+          onDestinationSelected: (i) => setState(() => _tabIndex = i),
+          destinations: tabs
+              .map(
+                (t) => NavigationDestination(
+                  icon: Icon(t.icon, size: 24),
+                  selectedIcon: Icon(t.activeIcon, size: 24, color: NikahColors.primary),
+                  label: t.label,
+                ),
+              )
+              .toList(),
+        ),
       ),
     );
   }

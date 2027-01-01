@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
+import '../../core/theme/nikah_theme.dart';
 
-/// Structured opposite-gender matchmaking directory (no swiping, photos hidden by default).
+/// Clean opposite-gender verified matchmaking list (no swiping, photos hidden by default).
 class SeekerProfilesScreen extends StatefulWidget {
   const SeekerProfilesScreen({
     super.key,
@@ -35,32 +36,56 @@ class _SeekerProfilesScreenState extends State<SeekerProfilesScreen> {
     });
     try {
       final profiles = await widget.apiClient.browseOppositeGenderProfiles();
+      if (!mounted) return;
       setState(() => _profiles = profiles);
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _sendProposal(SeekerProfileSummary target) async {
     final intentCtrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Send Marriage Proposal to ${target.name}'),
-        content: TextField(
-          controller: intentCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Serious Marriage Intent Statement',
-            hintText: 'State your serious nikah intention with family involvement.',
-          ),
+      isScrollControlled: true,
+      backgroundColor: NikahColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Propose to ${target.name}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'You may hold only one active proposal at a time.',
+              style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: intentCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Marriage Intent Statement',
+                hintText: 'Share your serious nikah intention with family involvement.',
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Send Proposal'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send Proposal')),
-        ],
       ),
     );
 
@@ -69,17 +94,20 @@ class _SeekerProfilesScreenState extends State<SeekerProfilesScreen> {
     try {
       await widget.apiClient.createProposal(
         recipientId: target.id,
-        intentStatement: intentCtrl.text,
+        intentStatement: intentCtrl.text.trim(),
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Marriage proposal sent.')),
+          const SnackBar(
+            content: Text('Marriage proposal sent.'),
+            backgroundColor: NikahColors.primary,
+          ),
         );
       }
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
+          SnackBar(content: Text(e.message), backgroundColor: NikahColors.danger),
         );
       }
     }
@@ -87,45 +115,103 @@ class _SeekerProfilesScreenState extends State<SeekerProfilesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.capabilities.permissions.canBrowseSeekers) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Complete identity verification and moderator approval to browse opposite-gender profiles.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) return Center(child: Text(_error!));
 
+    if (_profiles.isEmpty) {
+      return const Center(
+        child: Text('No verified matches available yet.', style: TextStyle(color: NikahColors.textSecondary)),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView.builder(
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
         itemCount: _profiles.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final p = _profiles[index];
           return Card(
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.lock_outline)),
-              title: Text(p.name),
-              subtitle: Text(
-                '${p.city ?? 'Location private'} • ${p.maritalStatus ?? 'Verified'} • Photos hidden (${p.photoCount})',
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: NikahColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.lock_outline, size: 20, color: NikahColors.textSecondary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (p.city != null) p.city!,
+                                if (p.education != null) p.education!,
+                              ].join(' • ').isEmpty
+                                  ? 'Verified profile'
+                                  : [
+                                      if (p.city != null) p.city!,
+                                      if (p.education != null) p.education!,
+                                    ].join(' • '),
+                              style: const TextStyle(fontSize: 13, color: NikahColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _tag(p.maritalStatus?.replaceAll('_', ' ') ?? 'Verified'),
+                      const SizedBox(width: 8),
+                      _tag('Photos private'),
+                      if (p.hasWali) ...[
+                        const SizedBox(width: 8),
+                        _tag('Wali linked'),
+                      ],
+                    ],
+                  ),
+                  if (widget.capabilities.permissions.canSendProposals) ...[
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => _sendProposal(p),
+                        child: const Text('Send Proposal'),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              trailing: widget.capabilities.permissions.canSendProposals
-                  ? FilledButton(
-                      onPressed: () => _sendProposal(p),
-                      child: const Text('Propose'),
-                    )
-                  : null,
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _tag(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: NikahColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(text, style: const TextStyle(fontSize: 12, color: NikahColors.textSecondary)),
     );
   }
 }
