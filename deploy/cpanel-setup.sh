@@ -68,7 +68,7 @@ if [ -z "${COMPOSER_BIN}" ]; then
     COMPOSER_BIN="${APP_DIR}/composer.phar"
 fi
 
-"${PHP_BIN}" "${COMPOSER_BIN}" install --no-dev --optimize-autoloader --no-interaction
+"${PHP_BIN}" "${COMPOSER_BIN}" install --no-dev --optimize-autoloader --no-interaction --ignore-platform-req=ext-zip
 
 echo "==> 7. Configuring production .env..."
 cp -n .env.example .env || true
