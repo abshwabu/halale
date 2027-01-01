@@ -47,7 +47,7 @@ echo "==> 4. Creating PostgreSQL database (${DB_NAME}) and user (${DB_USER})..."
 DB_PASS="$(openssl rand -hex 16)"
 uapi Postgresql create_database name="${DB_NAME}" || true
 uapi Postgresql create_user name="${DB_USER}" password="${DB_PASS}" || true
-uapi Postgresql update_user_password name="${DB_USER}" password="${DB_PASS}" || true
+uapi Postgresql set_password user="${DB_USER}" password="${DB_PASS}" || true
 uapi Postgresql grant_all_privileges user="${DB_USER}" database="${DB_NAME}" || true
 
 echo "==> 5. Cloning/updating Laravel backend in ${APP_DIR}..."
