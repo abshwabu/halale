@@ -132,10 +132,41 @@ class WaliVerificationService
     /**
      * @param  array<string, mixed>  $context
      */
-    public function verifyNationalId(User $wali, string $nationalIdNumber, array $context = []): WaliVerification
-    {
+    public function verifyNationalId(
+        User $wali,
+        string $nationalIdNumber,
+        array $context = [],
+        ?UploadedFile $documentFront = null,
+        ?UploadedFile $documentBack = null,
+    ): WaliVerification {
         $verification = $this->getOrCreateForWali($wali);
         $this->ensureEditable($verification);
+
+        $disk = (string) config('identity.selfie_disk', 'local');
+        $frontPath = null;
+        $frontHash = null;
+        $backPath = null;
+        $backHash = null;
+
+        if ($documentFront !== null) {
+            $ext = $documentFront->getClientOriginalExtension() ?: 'jpg';
+            $stored = $documentFront->storeAs("id-documents/wali-{$wali->id}", 'front-'.Str::uuid()->toString().'.'.$ext, $disk);
+            if ($stored !== false) {
+                $frontPath = $stored;
+                $frontHash = hash('sha256', (string) Storage::disk($disk)->get($stored));
+                $context['document_front_hash'] = $frontHash;
+            }
+        }
+
+        if ($documentBack !== null) {
+            $ext = $documentBack->getClientOriginalExtension() ?: 'jpg';
+            $stored = $documentBack->storeAs("id-documents/wali-{$wali->id}", 'back-'.Str::uuid()->toString().'.'.$ext, $disk);
+            if ($stored !== false) {
+                $backPath = $stored;
+                $backHash = hash('sha256', (string) Storage::disk($disk)->get($stored));
+                $context['document_back_hash'] = $backHash;
+            }
+        }
 
         $result = $this->nationalIdProvider->verify($nationalIdNumber, $context);
 
@@ -196,7 +227,7 @@ class WaliVerificationService
         }
 
         try {
-            return DB::transaction(function () use ($verification, $wali, $nationalIdNumber, $result, $age, $hash): WaliVerification {
+            return DB::transaction(function () use ($verification, $wali, $nationalIdNumber, $result, $age, $hash, $context, $frontPath, $frontHash, $backPath, $backHash): WaliVerification {
                 $duplicateWali = WaliVerification::query()
                     ->where('national_id_hash', $hash)
                     ->where('user_id', '!=', $wali->id)
@@ -214,6 +245,11 @@ class WaliVerificationService
                     'national_id_provider' => $result->provider,
                     'national_id_hash' => $hash,
                     'national_id_provider_ref' => $result->providerReference,
+                    'id_document_type' => $context['document_type'] ?? $verification->id_document_type,
+                    'id_document_front_path' => $frontPath ?? $verification->id_document_front_path,
+                    'id_document_front_hash' => $frontHash ?? $verification->id_document_front_hash,
+                    'id_document_back_path' => $backPath ?? $verification->id_document_back_path,
+                    'id_document_back_hash' => $backHash ?? $verification->id_document_back_hash,
                     'national_id_number_encrypted' => trim($nationalIdNumber),
                     'verified_full_name_encrypted' => $result->fullName,
                     'verified_date_of_birth_encrypted' => $result->dateOfBirth->toDateString(),

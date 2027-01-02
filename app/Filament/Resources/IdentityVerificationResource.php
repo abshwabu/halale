@@ -43,6 +43,7 @@ class IdentityVerificationResource extends Resource
                     TextEntry::make('user.name')->label('Applicant'),
                     TextEntry::make('status')->badge(),
                     TextEntry::make('national_id_provider')->label('ID Provider'),
+                    TextEntry::make('id_document_type')->label('Document Type')->placeholder('—'),
                     TextEntry::make('verified_age_years')->label('Verified Age'),
                     IconEntry::make('liveness_passed')->label('Liveness Verified')->boolean(),
                     TextEntry::make('marital_status')->label('Marital Status'),

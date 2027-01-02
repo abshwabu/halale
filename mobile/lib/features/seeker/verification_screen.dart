@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/security/device_security_service.dart';
@@ -27,11 +28,16 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
   final _phoneCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _faydaIdCtrl = TextEditingController();
+  final _fullNameCtrl = TextEditingController();
+  final _dobCtrl = TextEditingController(text: '1998-05-15');
   final _waliIdCtrl = TextEditingController();
   final _familyCodeCtrl = TextEditingController();
   final _imamReasonCtrl = TextEditingController();
 
   int _step = 0;
+  String _documentType = 'kebele_id';
+  String? _idFrontPath;
+  String? _selfiePath;
   String _maritalStatus = 'never_married';
   int _existingMarriagesCount = 0;
   String _waliRelationship = 'father';
@@ -280,22 +286,77 @@ class _SeekerVerificationScreenState extends State<SeekerVerificationScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Fayda National ID', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const Text('ID Document & Selfie (Free KYC)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             const Text(
-              'Encrypted at rest. Used to confirm age 18+ and one account per person.',
+              'Stored privately and encrypted. Reviewed by a human moderator to confirm 18+ and one account per person.',
               style: TextStyle(fontSize: 13, color: NikahColors.textSecondary),
             ),
             const SizedBox(height: 16),
-            TextField(controller: _faydaIdCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN / FAN')),
+            DropdownButtonFormField<String>(
+              value: _documentType,
+              decoration: const InputDecoration(labelText: 'ID Type'),
+              items: const [
+                DropdownMenuItem(value: 'kebele_id', child: Text('Kebele ID')),
+                DropdownMenuItem(value: 'fayda_card', child: Text('Fayda Card Photo')),
+                DropdownMenuItem(value: 'passport', child: Text('Passport')),
+                DropdownMenuItem(value: 'drivers_license', child: Text("Driver's License")),
+              ],
+              onChanged: (v) => setState(() => _documentType = v ?? 'kebele_id'),
+            ),
+            const SizedBox(height: 12),
+            TextField(controller: _fullNameCtrl, decoration: const InputDecoration(labelText: 'Full Name on ID')),
+            const SizedBox(height: 12),
+            TextField(controller: _faydaIdCtrl, decoration: const InputDecoration(labelText: 'ID Number')),
+            const SizedBox(height: 12),
+            TextField(controller: _dobCtrl, decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD)')),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+                if (picked != null && mounted) {
+                  setState(() => _idFrontPath = picked.path);
+                }
+              },
+              icon: Icon(_idFrontPath != null ? Icons.check_circle_outline : Icons.badge_outlined, size: 18),
+              label: Text(_idFrontPath != null ? 'ID Photo Selected ✓' : 'Select ID Card Photo'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final picked = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85);
+                if (picked != null && mounted) {
+                  setState(() => _selfiePath = picked.path);
+                }
+              },
+              icon: Icon(_selfiePath != null ? Icons.check_circle_outline : Icons.camera_alt_outlined, size: 18),
+              label: Text(_selfiePath != null ? 'Selfie Captured ✓' : 'Take Liveness Selfie'),
+            ),
             const SizedBox(height: 16),
             _btn(
               'national_id',
-              'Verify National ID',
+              'Upload ID & Continue',
               () => _run(
                 'national_id',
-                () => widget.apiClient.verifySeekerNationalId(_faydaIdCtrl.text.trim()),
-                'National ID verified.',
+                () async {
+                  if (_idFrontPath == null) {
+                    throw const ApiException(statusCode: 422, message: 'Please select a photo of your ID card first.');
+                  }
+                  await widget.apiClient.verifyManualIdDocument(
+                    documentType: _documentType,
+                    nationalIdNumber: _faydaIdCtrl.text.trim(),
+                    fullName: _fullNameCtrl.text.trim(),
+                    dateOfBirth: _dobCtrl.text.trim(),
+                    frontImagePath: _idFrontPath!,
+                  );
+                  if (_selfiePath != null) {
+                    await widget.apiClient.submitLivenessSelfie(
+                      selfiePath: _selfiePath!,
+                      challengeToken: 'selfie-${DateTime.now().millisecondsSinceEpoch}',
+                    );
+                  }
+                },
+                'ID document uploaded for moderator review.',
                 refreshCapabilities: true,
                 onSuccess: () => _step = 2,
               ),

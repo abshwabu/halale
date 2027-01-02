@@ -13,7 +13,9 @@ use App\Services\AuditLogger;
 use App\Services\Identity\IdentityVerificationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 
 class IdentityModerationController extends Controller
 {
@@ -89,5 +91,50 @@ class IdentityModerationController extends Controller
         )->load('user');
 
         return new IdentityVerificationResource($updated);
+    }
+
+    /**
+     * Streams private ID card front/back or liveness selfie for authorized staff review only.
+     * Every access is logged to audit_logs.
+     */
+    public function viewDocument(Request $request, IdentityVerification $verification, string $side): Response
+    {
+        Gate::authorize('viewSensitiveData', $verification);
+
+        $path = match ($side) {
+            'front' => $verification->id_document_front_path,
+            'back' => $verification->id_document_back_path,
+            'selfie' => $verification->liveness_selfie_path,
+            default => null,
+        };
+
+        if ($path === null) {
+            abort(404, 'Requested verification document was not uploaded.');
+        }
+
+        $disk = (string) config('identity.selfie_disk', 'local');
+        $bytes = Storage::disk($disk)->get($path);
+        if ($bytes === null) {
+            abort(404, 'Verification document file not found.');
+        }
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $this->auditLogger->record(
+            action: 'moderation.viewed_id_document',
+            auditable: $verification,
+            actor: $actor,
+            metadata: [
+                'target_user_id' => $verification->user_id,
+                'document_side' => $side,
+            ],
+        );
+
+        return response($bytes, 200, [
+            'Content-Type' => Storage::disk($disk)->mimeType($path) ?: 'image/jpeg',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

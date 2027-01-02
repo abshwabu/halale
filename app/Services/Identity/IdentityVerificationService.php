@@ -34,10 +34,41 @@ class IdentityVerificationService
     /**
      * @param  array<string, mixed>  $context
      */
-    public function verifyNationalId(User $user, string $nationalIdNumber, array $context = []): IdentityVerification
-    {
+    public function verifyNationalId(
+        User $user,
+        string $nationalIdNumber,
+        array $context = [],
+        ?UploadedFile $documentFront = null,
+        ?UploadedFile $documentBack = null,
+    ): IdentityVerification {
         $verification = $this->getOrCreateForUser($user);
         $this->ensureEditable($verification);
+
+        $disk = (string) config('identity.selfie_disk', 'local');
+        $frontPath = null;
+        $frontHash = null;
+        $backPath = null;
+        $backHash = null;
+
+        if ($documentFront !== null) {
+            $ext = $documentFront->getClientOriginalExtension() ?: 'jpg';
+            $stored = $documentFront->storeAs("id-documents/{$user->id}", 'front-'.Str::uuid()->toString().'.'.$ext, $disk);
+            if ($stored !== false) {
+                $frontPath = $stored;
+                $frontHash = hash('sha256', (string) Storage::disk($disk)->get($stored));
+                $context['document_front_hash'] = $frontHash;
+            }
+        }
+
+        if ($documentBack !== null) {
+            $ext = $documentBack->getClientOriginalExtension() ?: 'jpg';
+            $stored = $documentBack->storeAs("id-documents/{$user->id}", 'back-'.Str::uuid()->toString().'.'.$ext, $disk);
+            if ($stored !== false) {
+                $backPath = $stored;
+                $backHash = hash('sha256', (string) Storage::disk($disk)->get($stored));
+                $context['document_back_hash'] = $backHash;
+            }
+        }
 
         $result = $this->nationalIdProvider->verify($nationalIdNumber, $context);
 
@@ -98,7 +129,7 @@ class IdentityVerificationService
         }
 
         try {
-            return DB::transaction(function () use ($verification, $user, $nationalIdNumber, $result, $age, $hash): IdentityVerification {
+            return DB::transaction(function () use ($verification, $user, $nationalIdNumber, $result, $age, $hash, $context, $frontPath, $frontHash, $backPath, $backHash): IdentityVerification {
                 /** @var IdentityVerification $locked */
                 $locked = IdentityVerification::query()
                     ->whereKey($verification->getKey())
@@ -122,6 +153,11 @@ class IdentityVerificationService
                     'national_id_provider' => $result->provider,
                     'national_id_hash' => $hash,
                     'national_id_provider_ref' => $result->providerReference,
+                    'id_document_type' => $context['document_type'] ?? $locked->id_document_type,
+                    'id_document_front_path' => $frontPath ?? $locked->id_document_front_path,
+                    'id_document_front_hash' => $frontHash ?? $locked->id_document_front_hash,
+                    'id_document_back_path' => $backPath ?? $locked->id_document_back_path,
+                    'id_document_back_hash' => $backHash ?? $locked->id_document_back_hash,
                     'national_id_number_encrypted' => trim($nationalIdNumber),
                     'verified_full_name_encrypted' => $result->fullName,
                     'verified_date_of_birth_encrypted' => $result->dateOfBirth->toDateString(),

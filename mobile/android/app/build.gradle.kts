@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.nikah.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.nikah.app"

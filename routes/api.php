@@ -65,6 +65,8 @@ Route::middleware(['auth:sanctum', EnsureUserNotSuspendedOrBanned::class])->grou
         Route::prefix('identity-verifications')->group(function (): void {
             Route::get('/', [IdentityModerationController::class, 'index']);
             Route::get('/{verification}', [IdentityModerationController::class, 'show']);
+            Route::get('/{verification}/document/{side}', [IdentityModerationController::class, 'viewDocument'])
+                ->whereIn('side', ['front', 'back', 'selfie']);
             Route::post('/{verification}/approve', [IdentityModerationController::class, 'approve']);
             Route::post('/{verification}/reject', [IdentityModerationController::class, 'reject']);
         });

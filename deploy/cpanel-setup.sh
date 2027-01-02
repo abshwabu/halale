@@ -97,6 +97,7 @@ CACHE_STORE=database
 QUEUE_CONNECTION=database
 
 SMS_DRIVER=log
+NATIONAL_ID_PROVIDER=manual_document
 EOF
 
 "${PHP_BIN}" artisan key:generate --force --no-interaction

@@ -145,6 +145,51 @@ class NikahApiClient {
     });
   }
 
+  /// Free local KYC: uploads ID document photo + declared fields to private server storage.
+  Future<void> verifyManualIdDocument({
+    required String documentType,
+    required String nationalIdNumber,
+    required String fullName,
+    required String dateOfBirth,
+    required String frontImagePath,
+    bool isWali = false,
+  }) async {
+    final endpoint = isWali ? '/api/wali/verification/national-id' : '/api/identity/national-id';
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$endpoint'))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $authToken',
+        'X-Device-Fingerprint': deviceFingerprint,
+      })
+      ..fields['document_type'] = documentType
+      ..fields['national_id_number'] = nationalIdNumber
+      ..fields['full_name'] = fullName
+      ..fields['date_of_birth'] = dateOfBirth
+      ..files.add(await http.MultipartFile.fromPath('document_front', frontImagePath));
+
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+    _decodeResponse(response);
+  }
+
+  Future<void> submitLivenessSelfie({
+    required String selfiePath,
+    required String challengeToken,
+  }) async {
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api/identity/liveness-selfie'))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $authToken',
+        'X-Device-Fingerprint': deviceFingerprint,
+      })
+      ..fields['challenge_token'] = challengeToken
+      ..files.add(await http.MultipartFile.fromPath('selfie', selfiePath));
+
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+    _decodeResponse(response);
+  }
+
   Future<void> updateMaritalStatus({
     required String maritalStatus,
     required int existingMarriagesCount,

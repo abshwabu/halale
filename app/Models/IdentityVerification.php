@@ -15,6 +15,11 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
     'national_id_provider',
     'national_id_hash',
     'national_id_provider_ref',
+    'id_document_type',
+    'id_document_front_path',
+    'id_document_front_hash',
+    'id_document_back_path',
+    'id_document_back_hash',
     'national_id_number_encrypted',
     'verified_full_name_encrypted',
     'verified_date_of_birth_encrypted',
@@ -42,6 +47,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
     'provider_payload_encrypted',
     'existing_marriages_details_encrypted',
     'liveness_selfie_path',
+    'id_document_front_path',
+    'id_document_back_path',
 ])]
 class IdentityVerification extends Model
 {

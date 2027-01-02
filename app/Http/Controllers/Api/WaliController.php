@@ -78,7 +78,13 @@ class WaliController extends Controller
             nationalIdNumber: $request->string('national_id_number')->toString(),
             context: array_filter([
                 'provider_otp' => $request->filled('provider_otp') ? $request->string('provider_otp')->toString() : null,
+                'document_type' => $request->filled('document_type') ? $request->string('document_type')->toString() : null,
+                'full_name' => $request->filled('full_name') ? $request->string('full_name')->toString() : null,
+                'date_of_birth' => $request->filled('date_of_birth') ? $request->string('date_of_birth')->toString() : null,
+                'gender' => $request->filled('gender') ? $request->string('gender')->toString() : null,
             ]),
+            documentFront: $request->file('document_front'),
+            documentBack: $request->file('document_back'),
         )->load('user');
 
         return (new WaliVerificationResource($verification))

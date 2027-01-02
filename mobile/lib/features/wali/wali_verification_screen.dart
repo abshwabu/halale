@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_client.dart';
 import '../../core/security/device_security_service.dart';
 import '../../core/security/screen_privacy_guard.dart';
@@ -24,8 +25,12 @@ class _WaliVerificationScreenState extends State<WaliVerificationScreen> {
   final _phoneCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
+  final _fullNameCtrl = TextEditingController();
+  final _dobCtrl = TextEditingController(text: '1975-03-10');
 
   int _step = 0;
+  String _documentType = 'kebele_id';
+  String? _idFrontPath;
   String? _statusMessage;
   bool _isError = false;
   String? _busyAction;
@@ -209,17 +214,56 @@ class _WaliVerificationScreenState extends State<WaliVerificationScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Wali Fayda National ID', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const Text('Wali ID Document (Free KYC)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
-          TextField(controller: _idCtrl, decoration: const InputDecoration(labelText: 'Fayda FIN / FAN')),
+          DropdownButtonFormField<String>(
+            value: _documentType,
+            decoration: const InputDecoration(labelText: 'ID Type'),
+            items: const [
+              DropdownMenuItem(value: 'kebele_id', child: Text('Kebele ID')),
+              DropdownMenuItem(value: 'fayda_card', child: Text('Fayda Card Photo')),
+              DropdownMenuItem(value: 'passport', child: Text('Passport')),
+              DropdownMenuItem(value: 'drivers_license', child: Text("Driver's License")),
+            ],
+            onChanged: (v) => setState(() => _documentType = v ?? 'kebele_id'),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _fullNameCtrl, decoration: const InputDecoration(labelText: 'Full Name on ID')),
+          const SizedBox(height: 12),
+          TextField(controller: _idCtrl, decoration: const InputDecoration(labelText: 'ID Number')),
+          const SizedBox(height: 12),
+          TextField(controller: _dobCtrl, decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD)')),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+              if (picked != null && mounted) {
+                setState(() => _idFrontPath = picked.path);
+              }
+            },
+            icon: Icon(_idFrontPath != null ? Icons.check_circle_outline : Icons.badge_outlined, size: 18),
+            label: Text(_idFrontPath != null ? 'ID Photo Selected ✓' : 'Select Wali ID Photo'),
+          ),
           const SizedBox(height: 16),
           _btn(
             'national_id',
-            'Verify National ID',
+            'Upload Wali ID',
             () => _run(
               'national_id',
-              () => widget.apiClient.verifyWaliNationalId(_idCtrl.text.trim()),
-              'Wali National ID verified.',
+              () async {
+                if (_idFrontPath == null) {
+                  throw const ApiException(statusCode: 422, message: 'Please select a photo of your ID card first.');
+                }
+                await widget.apiClient.verifyManualIdDocument(
+                  documentType: _documentType,
+                  nationalIdNumber: _idCtrl.text.trim(),
+                  fullName: _fullNameCtrl.text.trim(),
+                  dateOfBirth: _dobCtrl.text.trim(),
+                  frontImagePath: _idFrontPath!,
+                  isWali: true,
+                );
+              },
+              'Wali ID document uploaded.',
               refreshCapabilities: true,
               onSuccess: () => _step = 2,
             ),

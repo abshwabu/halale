@@ -27,6 +27,7 @@ use App\Policies\WaliVerificationPolicy;
 use App\Services\Identity\AndroidSmsGatewaySender;
 use App\Services\Identity\FaydaNationalIdProvider;
 use App\Services\Identity\LogSmsSender;
+use App\Services\Identity\ManualDocumentIdProvider;
 use App\Services\Security\PlatformDeviceAttestationVerifier;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -35,7 +36,12 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(NationalIdProviderInterface::class, FaydaNationalIdProvider::class);
+        $this->app->bind(NationalIdProviderInterface::class, static function (): NationalIdProviderInterface {
+            return match (config('identity.national_id_provider', 'fayda')) {
+                'manual_document' => new ManualDocumentIdProvider,
+                default => new FaydaNationalIdProvider,
+            };
+        });
         $this->app->bind(SmsSenderInterface::class, static function (): SmsSenderInterface {
             return match (config('identity.sms.driver', 'log')) {
                 'android_gateway' => new AndroidSmsGatewaySender,
